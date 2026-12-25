@@ -1,150 +1,169 @@
 (function () {
-  var VIGNETTE_ZONE = 12561673;
-  var INPAGE_ZONE = 12561614;
-  var DIRECT_LINK = "https://uplcm.com/4/12561681";
+  "use strict";
 
-  var wheelAngle = 0;
-  var isSpinning = false;
-  var lastFreeAdTriggerAt = 0;
-  var lastPaidAdTriggerAt = 0;
-  var bottomRefreshTimer = null;
+  const ZONE_VIGNETTE = "12561673";
+  const SRC_VIGNETTE = "https://n6wxm.com/vignette.min.js";
+  const ZONE_PUSH = "12561614";
+  const SRC_PUSH = "https://nap5k.com/tag.min.js";
+  const DIRECT_LINK = "https://uplcm.com/4/12561681";
 
-  var NO_ADS_MODE = location.search.indexOf("noads=1") !== -1;
+  const START_DELAY_MS = 180000;
+  const FREE_INTERVAL_MS = 420000;
+  const PAID_INTERVAL_MS = 300000;
+  const BOTTOM_REFRESH_MS = 60000;
+  const ROULETTE_COST = 30;
+  const ROULETTE_COOLDOWN_MS = 300000;
 
-  function isGoldenActive() {
-    return APP.goldenExpireAt > Date.now();
-  }
+  const LS_LAST_AD = "ctp_last_interstitial_ts";
+  const LS_ROULETTE_NEXT = "ctp_roulette_next_ts";
+  const LS_GOLDEN_UNTIL = "ctp_golden_until_ts";
 
-  function isCurrentCanvasPaid() {
-    return !!(APP.isPaidCanvas && (APP.w > 64 || APP.h > 64));
-  }
+  const PRIZES = [
+    { label: "15 Seeds", type: "seeds", value: 15, color: "#f59e0b" },
+    { label: "Ad Skip", type: "skip", value: 1, color: "#3b82f6" },
+    { label: "Free Spin", type: "freespin", value: 1, color: "#10b981" },
+    { label: "70 Seeds", type: "seeds", value: 70, color: "#8b5cf6" },
+    { label: "100 Seeds", type: "seeds", value: 100, color: "#ec4899" },
+    { label: "Golden Chicken", type: "golden", value: 900000, color: "#eab308" }
+  ];
 
-  function injectMonetagScript(zoneId, host) {
-    if (NO_ADS_MODE || isGoldenActive()) return;
+  let appBootTime = Date.now();
+  let freeSpinReady = false;
+  let spinning = false;
+  let currentAngle = 0;
+
+  function isNoAdsMode() {
     try {
-      var s = document.createElement("script");
-      s.dataset.zone = String(zoneId);
-      s.src = "https://" + (host || "gizokraijaw.net") + "/vignette.min.js";
-      (document.body || document.documentElement).appendChild(s);
+      const p = new URLSearchParams(window.location.search);
+      if (p.get("noads") === "1") return true;
     } catch (e) {}
+    const goldenUntil = Number(localStorage.getItem(LS_GOLDEN_UNTIL) || 0);
+    return Date.now() < goldenUntil;
   }
 
-  function injectInPagePush(zoneId) {
-    if (NO_ADS_MODE || isGoldenActive()) return;
-    try {
-      var s = document.createElement("script");
-      s.dataset.zone = String(zoneId);
-      s.src = "https://nap5k.com/tag.min.js";
-      (document.body || document.documentElement).appendChild(s);
-    } catch (e) {}
+  function isPaidCanvasActive() {
+    if (!window.state) return false;
+    return Number(state.width || 32) > 64 || Number(state.height || 32) > 64;
   }
 
-  function refreshBottomBannerSlot() {
-    var dock = document.getElementById("bottomAdDock");
-    var status = document.getElementById("bottomAdStatus");
+  function removeMonetagScripts() {
+    ["mt-vignette-script", "mt-push-script"].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
+    document.querySelectorAll("iframe, div").forEach(function (node) {
+      const id = (node.id || "").toLowerCase();
+      const cls = (typeof node.className === "string" ? node.className : "").toLowerCase();
+      if (id.includes("monetag") || cls.includes("monetag") || id.includes("vignette")) {
+        if (node.parentNode) node.parentNode.removeChild(node);
+      }
+    });
+  }
+
+  function injectZoneScript(id, zone, src) {
+    if (isNoAdsMode()) return;
+    const old = document.getElementById(id);
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    const s = document.createElement("script");
+    s.id = id;
+    s.dataset.zone = zone;
+    s.src = src;
+    s.async = true;
+    const target = [document.documentElement, document.body].filter(Boolean).pop();
+    if (target) target.appendChild(s);
+  }
+
+  function triggerScheduledAds(force) {
+    if (isNoAdsMode()) {
+      removeMonetagScripts();
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - appBootTime < START_DELAY_MS) return;
+
+    const interval = isPaidCanvasActive() ? PAID_INTERVAL_MS : FREE_INTERVAL_MS;
+    const lastTs = Number(localStorage.getItem(LS_LAST_AD) || 0);
+    if (!force && now - lastTs < interval) return;
+
+    localStorage.setItem(LS_LAST_AD, String(now));
+    injectZoneScript("mt-vignette-script", ZONE_VIGNETTE, SRC_VIGNETTE);
+    injectZoneScript("mt-push-script", ZONE_PUSH, SRC_PUSH);
+  }
+
+  function renderBottomBanner() {
+    const dock = document.getElementById("bottomAdDock");
     if (!dock) return;
-
-    if (NO_ADS_MODE || isGoldenActive()) {
-      dock.classList.add("hidden-ad");
+    if (isNoAdsMode()) {
+      dock.style.display = "none";
       return;
     }
-    dock.classList.remove("hidden-ad");
+    dock.style.display = "flex";
+    const promos = [
+      { text: "Chicken TEXTURE Pro • Support Free Editor", btn: "OPEN" },
+      { text: "Unlock HD Canvases & Animation Tools", btn: "SUPPORT" },
+      { text: "Pixel Art Studio • Tap to Support Creator", btn: "BOOST" }
+    ];
+    const pick = promos[Math.floor(Date.now() / BOTTOM_REFRESH_MS) % promos.length];
+    dock.innerHTML =
+      '<span style="font-size:11px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+      pick.text +
+      "</span>" +
+      '<button type="button" id="btnBottomAdOpen" style="background:#f59e0b;color:#111827;border:none;border-radius:4px;padding:3px 9px;font-weight:700;font-size:11px;cursor:pointer;flex-shrink:0;">' +
+      pick.btn +
+      "</button>";
 
-    var oldFrame = dock.querySelector(".ad-slot-inner");
-    if (oldFrame) oldFrame.remove();
-
-    var inner = document.createElement("div");
-    inner.className = "ad-slot-inner";
-    inner.style.cssText = "width:320px;height:50px;display:flex;align-items:center;justify-content:center;overflow:hidden;";
-
-    if (status) {
-      status.style.display = "none";
+    const btn = document.getElementById("btnBottomAdOpen");
+    if (btn) {
+      btn.onclick = function () {
+        window.open(DIRECT_LINK, "_blank", "noopener");
+      };
     }
-
-    var promoLink = document.createElement("a");
-    promoLink.href = DIRECT_LINK;
-    promoLink.target = "_blank";
-    promoLink.rel = "noopener noreferrer";
-    promoLink.style.cssText =
-      "display:flex;align-items:center;justify-content:space-between;width:100%;height:100%;" +
-      "padding:0 12px;background:linear-gradient(90deg,#0f172a,#1e293b);border:1px solid #334155;" +
-      "border-radius:6px;text-decoration:none;color:#f1f5f9;font-size:11px;font-weight:700;";
-    promoLink.innerHTML =
-      '<span>Chicken TEXTURE Pro • Support Free Editor</span>' +
-      '<span style="background:#f59e0b;color:#0b0f19;padding:3px 7px;border-radius:4px;font-size:10px;">OPEN</span>';
-
-    inner.appendChild(promoLink);
-    dock.appendChild(inner);
-
-    injectInPagePush(INPAGE_ZONE);
   }
 
-  window.triggerExportAdSlot = function () {
-    var box = document.getElementById("exportModalAdBox");
-    if (!box) return;
-    if (NO_ADS_MODE || isGoldenActive()) {
-      box.style.display = "none";
-      return;
-    }
-    box.style.display = "flex";
-    box.innerHTML =
-      '<a href="' + DIRECT_LINK + '" target="_blank" rel="noopener noreferrer" ' +
-      'style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 12px;' +
-      'background:#111827;border:1px solid #f59e0b;border-radius:6px;text-decoration:none;color:#f1f5f9;font-size:11px;font-weight:700;">' +
-      '<span>Preparing Crisp PNG... Sponsored Partner Offer</span>' +
-      '<span style="background:#f59e0b;color:#0b0f19;padding:3px 8px;border-radius:4px;">VISIT</span>' +
-      '</a>';
-    injectMonetagScript(VIGNETTE_ZONE, "gizokraijaw.net");
+  window.openAdDirectLink = function () {
+    window.open(DIRECT_LINK, "_blank", "noopener");
   };
 
-  function startSmartAdScheduler() {
-    var now = Date.now();
-    lastFreeAdTriggerAt = now;
-    lastPaidAdTriggerAt = now;
+  window.renderExportAdSlot = function () {
+    const slot = document.getElementById("exportAdSlot");
+    if (!slot) return;
+    if (isNoAdsMode()) {
+      slot.innerHTML = '<div style="font-size:11px;color:#fbbf24;">Golden Chicken Active — Ad-Free Export!</div>';
+      return;
+    }
+    slot.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#0f172a;border:1px solid #334155;border-radius:6px;">' +
+      '<span style="font-size:11px;color:#e2e8f0;">Sponsor Link • Support Free Updates</span>' +
+      '<button type="button" id="btnExportSponsor" style="background:#10b981;color:#052e16;border:none;border-radius:4px;padding:4px 10px;font-weight:700;font-size:11px;cursor:pointer;">Visit</button>' +
+      "</div>";
+    const b = document.getElementById("btnExportSponsor");
+    if (b) {
+      b.onclick = function () {
+        window.open(DIRECT_LINK, "_blank", "noopener");
+      };
+    }
+  };
 
-    refreshBottomBannerSlot();
-    if (bottomRefreshTimer) clearInterval(bottomRefreshTimer);
-    bottomRefreshTimer = setInterval(refreshBottomBannerSlot, 60 * 1000);
+  function drawRouletteWheel() {
+    const canvas = document.getElementById("rouletteCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = Math.min(cx, cy) - 6;
+    const arc = (Math.PI * 2) / PRIZES.length;
 
-    setInterval(function () {
-      if (NO_ADS_MODE || isGoldenActive()) return;
-      var t = Date.now();
-      var paid = isCurrentCanvasPaid();
-
-      if (paid) {
-        // Paid canvas: 5-minute ad interval active, 7-minute free interval disabled
-        lastFreeAdTriggerAt = t;
-        if (t - lastPaidAdTriggerAt >= 5 * 60 * 1000) {
-          lastPaidAdTriggerAt = t;
-          injectMonetagScript(VIGNETTE_ZONE, "gizokraijaw.net");
-        }
-      } else {
-        // Free canvas: 7-minute ad interval active
-        lastPaidAdTriggerAt = t;
-        if (t - lastFreeAdTriggerAt >= 7 * 60 * 1000) {
-          lastFreeAdTriggerAt = t;
-          injectMonetagScript(VIGNETTE_ZONE, "gizokraijaw.net");
-        }
-      }
-    }, 5000);
-  }
-
-  window.drawRouletteWheel = function () {
-    var rc = document.getElementById("rouletteCanvas");
-    if (!rc) return;
-    var ctx = rc.getContext("2d");
-    var w = rc.width, h = rc.height, cx = w / 2, cy = h / 2, r = cx - 10;
     ctx.clearRect(0, 0, w, h);
-
-    var slice = (Math.PI * 2) / PRIZES.length;
-    for (var i = 0; i < PRIZES.length; i++) {
-      var a0 = wheelAngle + i * slice;
-      var a1 = a0 + slice;
+    PRIZES.forEach(function (p, i) {
+      const start = currentAngle + i * arc;
+      const end = start + arc;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, r, a0, a1);
+      ctx.arc(cx, cy, r, start, end);
       ctx.closePath();
-      ctx.fillStyle = PRIZES[i].color;
+      ctx.fillStyle = p.color;
       ctx.fill();
       ctx.strokeStyle = "#0f172a";
       ctx.lineWidth = 2;
@@ -152,181 +171,154 @@
 
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(a0 + slice / 2);
+      ctx.rotate(start + arc / 2);
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 11px sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(PRIZES[i].label, r - 12, 4);
+      ctx.fillText(p.label, r - 12, 4);
       ctx.restore();
-    }
+    });
 
-    ctx.fillStyle = "#f59e0b";
     ctx.beginPath();
     ctx.moveTo(cx - 8, 2);
     ctx.lineTo(cx + 8, 2);
     ctx.lineTo(cx, 16);
     ctx.closePath();
+    ctx.fillStyle = "#ffffff";
     ctx.fill();
-  };
+  }
 
-  function updateRouletteButtonState() {
-    var btn = document.getElementById("btnSpinRoulette");
+  function updateRouletteButton() {
+    const btn = document.getElementById("btnSpinRoulette");
     if (!btn) return;
-    if (isSpinning) {
+    if (spinning) {
       btn.disabled = true;
       btn.textContent = "Spinning...";
       return;
     }
-    var now = Date.now();
-    if (APP.freeSpins > 0) {
+    if (freeSpinReady) {
       btn.disabled = false;
-      btn.textContent = "Spin FREE (" + APP.freeSpins + " left)";
+      btn.textContent = "Spin FREE!";
       return;
     }
-    if (APP.rouletteNextAt > now) {
-      var rem = Math.ceil((APP.rouletteNextAt - now) / 1000);
-      var m = Math.floor(rem / 60);
-      var s = String(rem % 60).padStart(2, "0");
+    const nextTs = Number(localStorage.getItem(LS_ROULETTE_NEXT) || 0);
+    const left = nextTs - Date.now();
+    if (left > 0) {
       btn.disabled = true;
+      const sec = Math.ceil(left / 1000);
+      const m = Math.floor(sec / 60);
+      const s = String(sec % 60).padStart(2, "0");
       btn.textContent = "Wait " + m + ":" + s;
     } else {
       btn.disabled = false;
-      btn.textContent = "Spin (30 Seeds)";
+      btn.textContent = "Spin (" + ROULETTE_COST + " Seeds)";
     }
   }
 
-  function pickWeightedPrizeIndex() {
-    var total = 0;
-    for (var i = 0; i < PRIZES.length; i++) total += PRIZES[i].weight;
-    var roll = Math.random() * total;
-    for (var j = 0; j < PRIZES.length; j++) {
-      roll -= PRIZES[j].weight;
-      if (roll <= 0) return j;
-    }
-    return 0;
-  }
+  function initRoulette() {
+    drawRouletteWheel();
+    updateRouletteButton();
+    setInterval(updateRouletteButton, 1000);
 
-  function spinRoulette() {
-    if (isSpinning) return;
-    var now = Date.now();
-    var resEl = document.getElementById("rouletteResult");
+    const btn = document.getElementById("btnSpinRoulette");
+    const status = document.getElementById("rouletteResult");
+    if (!btn) return;
 
-    if (APP.freeSpins > 0) {
-      APP.freeSpins--;
-    } else {
-      if (APP.rouletteNextAt > now) return;
-      if (APP.seeds < 30) {
-        if (resEl) resEl.textContent = "Need 30 Seeds to spin!";
-        return;
-      }
-      APP.seeds -= 30;
-      APP.rouletteNextAt = now + 5 * 60 * 1000;
-    }
-
-    window.updateTopBadges();
-    window.saveState(true);
-
-    isSpinning = true;
-    updateRouletteButtonState();
-    if (resEl) resEl.textContent = "Good luck...";
-
-    var winIdx = pickWeightedPrizeIndex();
-    var slice = (Math.PI * 2) / PRIZES.length;
-    var targetAngle = -Math.PI / 2 - (winIdx + 0.5) * slice;
-    var startAngle = wheelAngle;
-    var extraSpins = Math.PI * 2 * 6;
-    var finalAngle = targetAngle + extraSpins;
-    while (finalAngle <= startAngle + Math.PI * 8) finalAngle += Math.PI * 2;
-
-    var startTime = performance.now();
-    var duration = 3200;
-
-    function anim(t) {
-      var p = Math.min(1, (t - startTime) / duration);
-      var ease = 1 - Math.pow(1 - p, 3);
-      wheelAngle = startAngle + (finalAngle - startAngle) * ease;
-      window.drawRouletteWheel();
-
-      if (p < 1) {
-        requestAnimationFrame(anim);
-      } else {
-        isSpinning = false;
-        var prize = PRIZES[winIdx];
-        if (prize.type === "seeds") APP.seeds += prize.val;
-        else if (prize.type === "skip") APP.adSkips += prize.val;
-        else if (prize.type === "freespin") APP.freeSpins += prize.val;
-        else if (prize.type === "golden") {
-          APP.goldenExpireAt = Date.now() + prize.val * 60 * 1000;
-          refreshBottomBannerSlot();
+    btn.onclick = function () {
+      if (spinning) return;
+      if (!freeSpinReady) {
+        const nextTs = Number(localStorage.getItem(LS_ROULETTE_NEXT) || 0);
+        if (Date.now() < nextTs) return;
+        const seeds = window.state ? Number(state.seeds || 0) : 0;
+        if (seeds < ROULETTE_COST) {
+          if (status) status.textContent = "Need " + ROULETTE_COST + " Seeds!";
+          return;
         }
-        if (resEl) resEl.textContent = "Won: " + prize.label + "!";
-        window.updateTopBadges();
-        window.saveState(true);
-        updateRouletteButtonState();
+        if (window.state) {
+          state.seeds -= ROULETTE_COST;
+          if (typeof saveState === "function") saveState();
+          if (typeof updateTopBar === "function") updateTopBar();
+        }
+      } else {
+        freeSpinReady = false;
       }
-    }
-    requestAnimationFrame(anim);
+
+      spinning = true;
+      updateRouletteButton();
+      const winIdx = Math.floor(Math.random() * PRIZES.length);
+      const arc = (Math.PI * 2) / PRIZES.length;
+      const targetAngle = -Math.PI / 2 - (winIdx + 0.5) * arc + Math.PI * 10;
+      const startAngle = currentAngle;
+      const startTime = performance.now();
+      const duration = 3000;
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        currentAngle = startAngle + (targetAngle - startAngle) * ease;
+        drawRouletteWheel();
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          spinning = false;
+          const prize = PRIZES[winIdx];
+          if (prize.type === "seeds" && window.state) {
+            state.seeds = (state.seeds || 0) + prize.value;
+          } else if (prize.type === "skip" && window.state) {
+            state.adSkips = (state.adSkips || 0) + prize.value;
+          } else if (prize.type === "freespin") {
+            freeSpinReady = true;
+          } else if (prize.type === "golden") {
+            localStorage.setItem(LS_GOLDEN_UNTIL, String(Date.now() + prize.value));
+            removeMonetagScripts();
+            renderBottomBanner();
+          }
+          if (!freeSpinReady) {
+            localStorage.setItem(LS_ROULETTE_NEXT, String(Date.now() + ROULETTE_COOLDOWN_MS));
+          }
+          if (typeof saveState === "function") saveState();
+          if (typeof updateTopBar === "function") updateTopBar();
+          if (status) status.textContent = "Won: " + prize.label + "!";
+          updateRouletteButton();
+        }
+      }
+      requestAnimationFrame(step);
+    };
   }
 
-  function bindRouletteAndTimeLock() {
-    var btnOpenR = document.getElementById("btnOpenRoulette");
-    if (btnOpenR) btnOpenR.addEventListener("click", function () {
-      window.drawRouletteWheel();
-      updateRouletteButtonState();
-      document.getElementById("modalRoulette").classList.add("open");
-    });
-
-    var btnSpin = document.getElementById("btnSpinRoulette");
-    if (btnSpin) btnSpin.addEventListener("click", spinRoulette);
-
-    setInterval(updateRouletteButtonState, 1000);
-
-    var btnExtAd = document.getElementById("btnExtendAd");
-    if (btnExtAd) btnExtAd.addEventListener("click", function () {
-      window.open(DIRECT_LINK, "_blank", "noopener,noreferrer");
-      APP.canvasExpireAt = Date.now() + 4 * 60 * 1000;
-      document.getElementById("modalTimeLock").classList.remove("open");
-      window.updateTopBadges();
-      window.saveState(true);
-    });
-
-    var btnExtSkip = document.getElementById("btnExtendSkip");
-    if (btnExtSkip) btnExtSkip.addEventListener("click", function () {
-      if (APP.adSkips <= 0) {
-        alert("No Ad Skips left! Win one in the Roulette.");
-        return;
-      }
-      APP.adSkips--;
-      APP.canvasExpireAt = Date.now() + 4 * 60 * 1000;
-      document.getElementById("modalTimeLock").classList.remove("open");
-      window.updateTopBadges();
-      window.saveState(true);
-    });
-
-    var btnFree = document.getElementById("btnSwitchFree");
-    if (btnFree) btnFree.addEventListener("click", function () {
-      document.getElementById("modalTimeLock").classList.remove("open");
-      window.initNewCanvas(32, 32, false, 0);
-    });
+  function applyWorkspaceMargins() {
+    const ws = document.getElementById("workspace") || document.querySelector(".workspace");
+    if (ws) {
+      ws.style.padding = "18px";
+      ws.style.boxSizing = "border-box";
+    }
   }
 
   function bootstrapApp() {
-    window.loadState(function (savedLayers) {
-      window.restoreLayersFromSerialized(savedLayers, function () {
-        if (typeof window.initWorkspacePointerEvents === "function") window.initWorkspacePointerEvents();
-        if (typeof window.initBrushesUI === "function") window.initBrushesUI();
-        if (typeof window.initFramesStudio === "function") window.initFramesStudio();
-        if (typeof window.bindUIControls === "function") window.bindUIControls();
-        if (typeof window.syncColorUI === "function") window.syncColorUI();
+    const safeRun = function (fn) {
+      try {
+        if (typeof fn === "function") fn();
+      } catch (err) {
+        console.warn("[CTP SafeBoot]", err);
+      }
+    };
 
-        bindRouletteAndTimeLock();
-        window.fitCanvasToScreen();
-        window.compositeLayers();
-        window.updateTopBadges();
-        window.startTimers();
-        startSmartAdScheduler();
-      });
-    });
+    safeRun(applyWorkspaceMargins);
+    safeRun(function () { if (typeof loadState === "function") loadState(); });
+    safeRun(function () { if (typeof initCanvas === "function") initCanvas(); });
+    safeRun(function () { if (typeof initTools === "function") initTools(); });
+    safeRun(function () { if (typeof initBrushes === "function") initBrushes(); });
+    safeRun(function () { if (typeof initFrames === "function") initFrames(); });
+    safeRun(function () { if (typeof initColorUI === "function") initColorUI(); });
+    safeRun(function () { if (typeof bindUIControls === "function") bindUIControls(); });
+    safeRun(function () { if (typeof initTextStudio === "function") initTextStudio(); });
+    safeRun(function () { if (typeof initMediaImport === "function") initMediaImport(); });
+    safeRun(function () { if (typeof initUIButtons === "function") initUIButtons(); });
+    safeRun(initRoulette);
+    safeRun(renderBottomBanner);
+
+    setInterval(renderBottomBanner, BOTTOM_REFRESH_MS);
+    setInterval(function () { triggerScheduledAds(false); }, 30000);
   }
 
   if (document.readyState === "loading") {

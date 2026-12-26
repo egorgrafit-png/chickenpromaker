@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>Chicken Pro Maker — Pixel &amp; Texture Editor</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="manifest" href="manifest.json" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-badge">
+      <img src="favicon.png" alt="Logo" />
+      <span>Chicken Pro Maker</span>
+    </div>
+    <div class="status-badges">
+      <span id="badgeCanvasSize" class="badge-size">32x32 FREE</span>
+      <span id="badgeSeeds" class="badge-stat">Seeds: 120</span>
+      <span id="badgeAdSkips" class="badge-stat">Ad Skips: 2</span>
+      <span id="badgeTimer" class="badge-stat" style="display:none;color:#fbbf24;"></span>
+    </div>
+  </header>
+
+  <section class="top-toolbar">
+    <div class="toolbar-row">
+      <button type="button" id="btnUndo">Undo</button>
+      <button type="button" id="btnFit">Fit</button>
+      <button type="button" id="btnGrid" class="active">Grid</button>
+      <button type="button" id="btnTile">Tile</button>
+      <button type="button" id="btnSymmetry">Sym: OFF</button>
+      <button type="button" id="btnCopySel">Copy</button>
+      <button type="button" id="btnPasteSel">Paste</button>
+      <button type="button" id="btnDeselectDouble">Deselect (x2)</button>
+      <button type="button" id="btnRotate90">Rotate 90°</button>
+      <button type="button" id="btnClearCanvas" class="danger">Clear</button>
+    </div>
+
+    <div class="toolbar-row">
+      <button type="button" id="btnOpenCanvas">Canvas</button>
+      <button type="button" id="btnOpenLayers">Layers</button>
+      <button type="button" id="btnOpenFrames" class="primary">Frames</button>
+      <button type="button" id="btnOpenProjects">Projects</button>
+      <button type="button" id="btnOpen3DCube">3D Cube</button>
+      <button type="button" id="btnOpenColor">Color</button>
+      <button type="button" id="btnOpenRoulette" class="amber">Rewards</button>
+      <button type="button" id="btnExport" class="amber">Export</button>
+    </div>
+  </section>
+
+  <main id="workspace">
+    <div id="canvasStage">
+      <canvas id="mainCanvas" width="32" height="32"></canvas>
+      <canvas id="overlayCanvas" width="32" height="32"></canvas>
+      <canvas id="gridCanvas" width="32" height="32"></canvas>
+    </div>
+  </main>
+
+  <section id="framesStripBar" class="frames-strip-bar">
+    <div class="frames-controls-row">
+      <button type="button" id="btnAnimPlay" class="primary">Play</button>
+      <button type="button" id="btnAnimLoop" class="active">Loop: ON</button>
+      <button type="button" id="btnAnimOnion">Onion: OFF</button>
+      <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;">
+        FPS:
+        <input type="number" id="animFpsInput" min="1" max="60" value="8" style="width:54px;min-height:30px;padding:2px 4px;" />
+      </label>
+      <button type="button" id="btnFrameAddEmpty">+ Пустой</button>
+      <button type="button" id="btnFrameDuplicate">Дублировать</button>
+      <button type="button" id="btnFrameCopy">Копировать</button>
+      <button type="button" id="btnFrameCut">Вырезать</button>
+      <button type="button" id="btnFramePaste">Вставить</button>
+      <button type="button" id="btnFrameMoveLeft">◀</button>
+      <button type="button" id="btnFrameMoveRight">▶</button>
+      <button type="button" id="btnFrameDelete" class="danger">Удалить</button>
+      <button type="button" id="btnOpenAtlasImport">Atlas / Video</button>
+    </div>
+    <div id="framesTimelineList"></div>
+  </section>
+
+  <footer class="bottom-dock">
+    <div id="brushSubbar" class="visible">
+      <span id="brushSubLabel" style="font-weight:700;">Brush</span>
+      <input type="range" id="brushSizeRange" min="1" max="16" value="1" />
+      <span id="brushSizeVal">1px</span>
+      <button type="button" id="btnBrushShape">Round</button>
+      <div id="airDensityWrap" style="display:none;align-items:center;gap:6px;">
+        <span>Flow:</span>
+        <input type="range" id="airDensityRange" min="10" max="100" value="45" style="width:70px;" />
+        <span id="airDensityVal">45%</span>
+      </div>
+    </div>
+
+    <div id="toolsRow">
+      <button type="button" data-tool="brush" class="active">Brush</button>
+      <button type="button" data-tool="pencil">Pencil</button>
+      <button type="button" data-tool="eraser">Eraser</button>
+      <button type="button" data-tool="fill">Fill</button>
+      <button type="button" data-tool="picker">Picker</button>
+      <button type="button" data-tool="airbrush">Airbrush</button>
+      <button type="button" data-tool="line">Line</button>
+      <button type="button" data-tool="rect">Rect</button>
+      <button type="button" data-tool="circle">Circle</button>
+      <button type="button" data-tool="noise">Noise</button>
+      <button type="button" data-tool="darken">Darken</button>
+      <button type="button" data-tool="lighten">Lighten</button>
+      <button type="button" data-tool="blend">Blend</button>
+      <button type="button" data-tool="dither">Dither</button>
+      <button type="button" data-tool="select">Select</button>
+      <button type="button" data-tool="stamp">Stamp</button>
+    </div>
+
+    <div class="swatches-bar">
+      <div id="activeColorDot" title="Open Color Picker"></div>
+      <div id="quickPaletteBar" style="display:flex;align-items:center;gap:6px;"></div>
+    </div>
+  </footer>
+
+  <!-- Modal: Canvas Size -->
+  <div id="modalCanvas" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Canvas Size</h3>
+        <button type="button" data-close="modalCanvas">✕</button>
+      </div>
+      <div id="canvasPresetsList" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+        <input type="number" id="customWInput" min="8" max="3072" value="32" style="width:80px;" />
+        <span>×</span>
+        <input type="number" id="customHInput" min="8" max="3072" value="32" style="width:80px;" />
+        <button type="button" id="btnApplyCustomSize" class="primary" style="flex:1;">Apply Custom</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Layers -->
+  <div id="modalLayers" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Layers (Max 8)</h3>
+        <button type="button" data-close="modalLayers">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="btnAddLayer" class="primary" style="flex:1;">+ Add Layer</button>
+        <button type="button" id="btnMergeDown" style="flex:1;">Merge Down</button>
+      </div>
+      <div id="layersListContainer" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Projects (32 Slots) -->
+  <div id="modalProjects" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Projects (32 Slots)</h3>
+        <button type="button" data-close="modalProjects">✕</button>
+      </div>
+      <div id="projectsListContainer" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: 3D Cube Preview -->
+  <div id="modalCube" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">3D Block Preview</h3>
+        <button type="button" data-close="modalCube">✕</button>
+      </div>
+      <canvas id="cubePreviewCanvas" width="260" height="240" style="width:100%;height:240px;background:#070a12;border-radius:8px;border:1px solid rgba(148,163,184,0.22);touch-action:none;"></canvas>
+    </div>
+  </div>
+
+  <!-- Modal: Color Picker -->
+  <div id="modalColor" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Color &amp; Palettes</h3>
+        <button type="button" data-close="modalColor">✕</button>
+      </div>
+      <div style="display:flex;justify-content:space-around;gap:10px;">
+        <div style="text-align:center;">
+          <canvas id="colorWheelCanvas" width="150" height="150" style="touch-action:none;cursor:crosshair;"></canvas>
+          <div style="font-size:11px;color:#94a3b8;">Hue / Sat</div>
+        </div>
+        <div style="text-align:center;">
+          <canvas id="alphaWheelCanvas" width="150" height="150" style="touch-action:none;cursor:crosshair;"></canvas>
+          <div style="font-size:11px;color:#94a3b8;">Alpha</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+        <label style="font-size:11px;">R <input type="number" id="inpR" min="0" max="255" style="width:100%;" /></label>
+        <label style="font-size:11px;">G <input type="number" id="inpG" min="0" max="255" style="width:100%;" /></label>
+        <label style="font-size:11px;">B <input type="number" id="inpB" min="0" max="255" style="width:100%;" /></label>
+        <label style="font-size:11px;">A <input type="number" id="inpA" min="0" max="255" style="width:100%;" /></label>
+      </div>
+      <div>
+        <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Recent Colors</div>
+        <div id="recentColorsRow" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+      <div>
+        <select id="paletteSelect" style="width:100%;margin-bottom:6px;">
+          <option value="minecraft">Minecraft Classic</option>
+          <option value="chicken">Chicken Pro Warm</option>
+          <option value="neon">Cyber Neon</option>
+          <option value="pastel">Soft Pastel</option>
+          <option value="grayscale">Grayscale</option>
+        </select>
+        <div id="presetPaletteRow" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Atlas & Video Import -->
+  <div id="modalAtlasImport" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Нарезка Atlas / Импорт видео</h3>
+        <button type="button" data-close="modalAtlasImport">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;padding:8px;background:#1e293b;border-radius:8px;">
+        <div style="font-weight:700;">1. Нарезать текущий холст как Sprite Atlas</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label>Cols: <input type="number" id="atlasColsInput" min="1" max="64" value="4" style="width:64px;" /></label>
+          <label>Rows: <input type="number" id="atlasRowsInput" min="1" max="64" value="1" style="width:64px;" /></label>
+          <button type="button" id="btnSliceAtlas" class="primary" style="flex:1;">Нарезать</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;padding:8px;background:#1e293b;border-radius:8px;">
+        <div style="font-weight:700;">2. Извлечь кадры из видео (MP4 / WebM)</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label>FPS: <input type="number" id="videoExtractFps" min="1" max="30" value="8" style="width:60px;" /></label>
+          <input type="file" id="videoImportInput" accept="video/mp4,video/webm" style="flex:1;font-size:12px;" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Rewards & Roulette -->
+  <div id="modalRoulette" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Rewards &amp; Lucky Wheel</h3>
+        <button type="button" data-close="modalRoulette">✕</button>
+      </div>
+      <button type="button" id="btnDailyBonus" class="amber">Claim Daily +50 Seeds</button>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+        <canvas id="rouletteCanvas" width="220" height="220"></canvas>
+        <div id="rouletteResult" style="font-weight:700;color:#fbbf24;min-height:18px;"></div>
+        <button type="button" id="btnSpinRoulette" class="primary" style="width:100%;">Spin (30 Seeds)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Multi-Format Export -->
+  <div id="modalExport" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Export Image / Animation</h3>
+        <button type="button" data-close="modalExport">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="font-size:12px;">Формат:
+          <select id="exportFormatSelect" style="width:100%;margin-top:4px;">
+            <option value="png">PNG (Текущий кадр)</option>
+            <option value="jpg">JPG (Текущий кадр)</option>
+            <option value="webp">WebP (Текущий кадр)</option>
+            <option value="spritesheet">Sprite Sheet PNG</option>
+            <option value="gif">Animated GIF</option>
+            <option value="webm">Animated WebM</option>
+          </select>
+        </label>
+        <label style="font-size:12px;">Масштаб:
+          <select id="exportScaleSelect" style="width:100%;margin-top:4px;">
+            <option value="1">1x (Оригинал)</option>
+            <option value="2">2x</option>
+            <option value="4" selected>4x</option>
+            <option value="8">8x</option>
+            <option value="16">16x</option>
+            <option value="32">32x</option>
+          </select>
+        </label>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end;">
+        <label style="font-size:12px;">Качество (0.1–1):
+          <input type="number" id="exportQualityInput" min="0.1" max="1" step="0.05" value="0.92" style="width:100%;margin-top:4px;" />
+        </label>
+        <label style="font-size:12px;">Цвет фона:
+          <input type="color" id="exportBgColorInput" value="#ffffff" style="width:100%;margin-top:4px;" />
+        </label>
+        <label style="font-size:12px;">Колонок Sheet:
+          <input type="number" id="exportSheetColsInput" min="0" max="64" value="0" placeholder="0 = в ряд" style="width:100%;margin-top:4px;" />
+        </label>
+      </div>
+      <button type="button" id="btnDoExport" class="amber" style="width:100%;margin-top:4px;">Download File</button>
+    </div>
+  </div>
+
+  <div id="ctpToast"></div>
+
+  <script src="ui-builder.js"></script>
+  <script src="core.js"></script>
+  <script src="tools.js"></script>
+  <script src="frames-export.js"></script>
+  <script src="features.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>

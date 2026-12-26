@@ -1,5 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /*?noads=
-
-Sitemap: https://egorgrafit-png.github.io/chickenpromaker/sitemap.xml

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chicken Pro Maker — Pixel Art &amp; Texture Studio</title>
+  <meta name="description" content="Free online pixel art editor for game textures, blocks, sprites, and frame-by-frame animation with layers and 3D block preview." />
+  <link rel="canonical" href="https://egorgrafit-png.github.io/chickenpromaker/" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <meta name="theme-color" content="#0b0f19" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <img class="brand-logo" src="favicon.png" alt="Chicken Pro Maker" />
+        <span class="brand-title">Chicken Pro Maker</span>
+        <span id="canvasSizeBadge" class="badge-size">32x32</span>
+      </div>
+
+      <div class="hud-stats">
+        <button id="btnOpenGeneratorHud" type="button" class="stat-pill stat-seeds" title="Get Seeds">
+          <svg width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="6" y="2" width="4" height="2" fill="#fbbf24"/><rect x="4" y="4" width="8" height="4" fill="#f59e0b"/><rect x="5" y="8" width="6" height="4" fill="#d97706"/><rect x="6" y="12" width="4" height="2" fill="#b45309"/></svg>
+          <span id="seedsVal">100</span>
+        </button>
+
+        <div class="stat-pill stat-skips" title="Ad-Skip Tickets">
+          <svg width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="4" width="12" height="8" fill="#10b981"/><rect x="4" y="6" width="8" height="4" fill="#064e3b"/></svg>
+          <span id="skipsVal">0</span>
+        </div>
+
+        <div id="canvasTimerBadge" class="stat-pill stat-timer" style="display:none;">HD 04:00</div>
+      </div>
+    </header>
+
+    <!-- Action Ribbon -->
+    <nav class="action-ribbon">
+      <button id="btnUndo" type="button" class="btn">Undo</button>
+      <button id="btnOpenProjects" type="button" class="btn">Projects (32)</button>
+      <button id="btnOpenCanvasSize" type="button" class="btn">Canvas</button>
+      <button id="btnOpenLayers" type="button" class="btn">Layers (#1-8)</button>
+      <button id="btnOpen3D" type="button" class="btn">3D Cube</button>
+      <button id="btnToggleGrid" type="button" class="btn active">Grid</button>
+      <button id="btnToggleTile" type="button" class="btn">Tile 3x3</button>
+      <button id="btnToggleSymX" type="button" class="btn">Sym X</button>
+      <button id="btnFitView" type="button" class="btn">Fit</button>
+      <button id="btnCopySel" type="button" class="btn">Copy</button>
+      <button id="btnPasteSel" type="button" class="btn">Paste</button>
+      <button id="btnRotate90" type="button" class="btn">Rot 90</button>
+      <button id="btnClearSel" type="button" class="btn btn-red">Clear</button>
+      <button id="btnOpenGenerator" type="button" class="btn btn-primary">+ Seeds</button>
+      <button id="btnOpenExport" type="button" class="btn btn-green">Export PNG</button>
+    </nav>
+
+    <!-- Main Workspace Canvas (18px safe margins) -->
+    <main id="workspace" class="workspace-wrap">
+      <canvas id="mainCanvas"></canvas>
+    </main>
+
+    <!-- Animation Frames Timeline -->
+    <section id="framesStrip" class="frames-strip">
+      <button id="btnAddFrame" type="button" class="btn btn-primary" style="min-height:34px;padding:4px 8px;">+ Frame</button>
+      <button id="btnDupFrame" type="button" class="btn" style="min-height:34px;padding:4px 8px;">Dup</button>
+      <button id="btnDelFrame" type="button" class="btn btn-red" style="min-height:34px;padding:4px 8px;">Del</button>
+      <button id="btnPlayAnim" type="button" class="btn btn-green" style="min-height:34px;padding:4px 8px;">Play</button>
+      <div class="slider-group">
+        <span>FPS</span>
+        <input id="fpsInput" type="number" class="input-field" value="8" min="1" max="30" style="width:52px;padding:4px 6px;" />
+      </div>
+      <button id="btnToggleLoop" type="button" class="btn active" style="min-height:34px;padding:4px 8px;">Loop</button>
+    </section>
+
+    <!-- Brush Size, Shape & Airbrush Flow -->
+    <section class="brush-subbar">
+      <button id="btnOpenPalette" type="button" class="btn">
+        <span id="activeColorSwatch" class="color-swatch-btn"></span>
+        <span>Color</span>
+      </button>
+
+      <button id="btnBrushShape" type="button" class="btn">Form: Square</button>
+
+      <div class="slider-group">
+        <span>Size: <strong id="brushSizeVal">1</strong>px</span>
+        <input id="brushSizeRange" type="range" min="1" max="16" value="1" />
+      </div>
+
+      <div class="slider-group">
+        <span>Air Flow: <strong id="airFlowVal">50</strong>%</span>
+        <input id="airFlowRange" type="range" min="10" max="100" value="50" />
+      </div>
+
+      <button id="btnDeselect" type="button" class="btn">Deselect</button>
+    </section>
+
+    <!-- Bottom 16 Tools Dock -->
+    <footer class="tools-dock" id="toolsDock">
+      <button type="button" class="btn active" data-tool="pencil">Pencil</button>
+      <button type="button" class="btn" data-tool="airbrush">Airbrush</button>
+      <button type="button" class="btn" data-tool="spray">Spray</button>
+      <button type="button" class="btn" data-tool="eraser">Eraser</button>
+      <button type="button" class="btn" data-tool="bucket">Fill</button>
+      <button type="button" class="btn" data-tool="replace">Replace</button>
+      <button type="button" class="btn" data-tool="picker">Picker</button>
+      <button type="button" class="btn" data-tool="line">Line</button>
+      <button type="button" class="btn" data-tool="rect">Rect</button>
+      <button type="button" class="btn" data-tool="rect_fill">Box</button>
+      <button type="button" class="btn" data-tool="circle">Circle</button>
+      <button type="button" class="btn" data-tool="darken">Darken</button>
+      <button type="button" class="btn" data-tool="lighten">Lighten</button>
+      <button type="button" class="btn" data-tool="blur">Blur</button>
+      <button type="button" class="btn" data-tool="stamp">Stamp</button>
+      <button type="button" class="btn" data-tool="select">Select</button>
+      <button type="button" class="btn" data-tool="pan">Move</button>
+    </footer>
+
+    <!-- Persistent Bottom Ad Slot (320x50) -->
+    <div id="bottomAdDock" class="bottom-ad-dock">
+      <div id="bottomAdInner" class="bottom-ad-inner"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Palette & Dual Color Wheels -->
+  <div id="modalPalette" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Palette &amp; Dual Color Wheels</h3>
+        <button type="button" class="btn" data-close-modal>X</button>
+      </div>
+      <div class="modal-body">
+        <div class="color-wheels-wrap">
+          <div>
+            <div style="font-size:11px;color:#9ca3af;margin-bottom:4px;text-align:center;">Hue &amp; Saturation</div>
+            <canvas id="wheelHueSat" class="wheel-canvas" width="140" height="140"></canvas>
+          </div>
+          <div>
+            <div style="font-size:11px;color:#9ca3af;margin-bottom:4px;text-align:center;">Tone &amp; Brightness</div>
+            <canvas id="wheelValTone" class="wheel-canvas" width="140" height="140"></canvas>
+          </div>
+        </div>
+
+        <div class="row-wrap">
+          <span style="font-size:12px;color:#9ca3af;">HEX:</span>
+          <input id="hexColorInput" type="text" class="input-field" value="#dc2626" maxlength="7" style="width:100px;" />
+          <input id="nativeColorPicker" type="color" value="#dc2626" style="width:42px;height:36px;border:none;background:none;" />
+        </div>
+
+        <div>
+          <div style="font-size:11px;color:#9ca3af;margin-bottom:4px;">Recent Colors:</div>
+          <div id="recentSwatches" class="palette-swatches"></div>
+        </div>
+
+        <div>
+          <div style="font-size:11px;color:#9ca3af;margin-bottom:4px;">Base Palette:</div>
+          <div id="paletteSwatches" class="palette-swatches"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Layers (#1-#8 Priority Only, No Text Names) -->
+  <div id="modalLayers" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Layers (#1 Bottom — #8 Top)</h3>
+        <button type="button" class="btn" data-close-modal>X</button>
+      </div>
+      <div class="modal-body">
+        <div class="row-wrap">
+          <button id="btnAddLayer" type="button" class="btn btn-primary">+ Add Layer</button>
+          <button id="btnMergeDown" type="button" class="btn">Merge Down</button>
+        </div>
+        <div id="layersList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Canvas Size & HD Timer Presets -->
+  <div id="modalCanvasSize" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Canvas Size</h3>
+        <button type="button" class="btn" data-close-modal>X</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12px;color:#34d399;font-weight:700;">Free Sizes (Unlimited Time):</div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-green" data-preset="16">16x16</button>
+          <button type="button" class="btn btn-green" data-preset="32">32x32</button>
+          <button type="button" class="btn btn-green" data-preset="48">48x48</button>
+          <button type="button" class="btn btn-green" data-preset="64">64x64</button>
+        </div>
+
+        <div style="font-size:12px;color:#fbbf24;font-weight:700;">HD Sizes (4 Minutes for Seeds):</div>
+        <div class="row-wrap">
+          <button type="button" class="btn" data-preset="96">96x96 (25)</button>
+          <button type="button" class="btn" data-preset="128">128x128 (40)</button>
+          <button type="button" class="btn" data-preset="256">256x256 (70)</button>
+          <button type="button" class="btn" data-preset="512">512x512 (120)</button>
+          <button type="button" class="btn" data-preset="1024">1024x1024 (200)</button>
+          <button type="button" class="btn" data-preset="2048">2048x2048 (350)</button>
+        </div>
+
+        <div style="font-size:12px;color:#9ca3af;">Custom Size (8 to 2048):</div>
+        <div class="row-wrap">
+          <input id="customWInput" type="number" class="input-field" value="32" min="8" max="2048" style="width:84px;" />
+          <span>x</span>
+          <input id="customHInput" type="number" class="input-field" value="32" min="8" max="2048" style="width:84px;" />
+          <label style="display:flex;align-items:center;gap:4px;font-size:12px;">
+            <input id="preserveArtCheck" type="checkbox" checked /> Preserve Art
+          </label>
+          <button id="btnApplyCustomSize" type="button" class="btn btn-primary">Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 32 Project Slots -->
+  <div id="modalProjects" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Projects (32 Slots)</h3>
+        <button type="button" class="btn" data-close-modal>X</button>
+      </div>
+      <div class="modal-body">
+        <div id="projectsGrid" class="projects-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 3D Block Preview with Directional Controls -->
+  <div id="modal3D" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>3D Block Preview</h3>
+        <button type="button" class="btn" data-close-modal>X</button>
+      </div>
+      <div class="modal-body">
+        <div class="cube-stage">
+          <canvas id="cubeCanvas" width="300" height="230"></canvas>
+        </div>
+
+        <div class="row-wrap" style="justify-content:center;">
+          <button id="cubeRotLeft" type="button" class="btn">&larr; Left</button>
+          <button id="cubeRotUp" type="button" class="btn">&uarr; Up</button>
+          <button id="cubeRotDown" type="button" class="btn">&darr; Down</button>
+          <button id="cubeRotRight" type="button" class="btn">Right &rarr;</button>
+        </div>
+
+        <div style="font-size:12px;color:#9ca3af;">Apply Current Canvas to Face:</div>
+        <div class="cube-faces-grid">
+          <button type="button" class="btn" data-cube-face="front">Front</button>
+          <button type="button" class="btn" data-cube-face="back">Back</button>
+          <button type="button" class="btn" data-cube-face="top">Top</button>
+          <button type="button" class="btn" data-cube-face="bottom">Bottom</button>
+          <button type="button" class="btn" data-cube-face="left">Left</button>
+          <button type="button" class="btn" data-cube-face="right">Right</button>
+        </div>
+        <button id="btnCubeAllFaces" type="button" class="btn btn-primary">Apply to All 6 Faces</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Get Seeds & Rewards -->
+  <div id="modalGenerator" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Get Seeds &amp; Rewards</h3>
+        <button type="button" class="btn" data-close-modal>X</button>
+      </div>
+      <div class="modal-body">
+        <button id="btnDailyBonus" type="button" class="btn btn-green">Daily Bonus: +50 Seeds</button>
+        <button id="btnAdSeeds" type="button" class="btn btn-primary">Watch Ad: +60 Seeds</button>
+        <button id="btnAdSkipTicket" type="button" class="btn btn-blue">Watch Ad: +1 Ad-Skip Ticket</button>
+        <button id="btnAdGoldenTool" type="button" class="btn">Watch Ad: Golden Tool (2 Hours)</button>
+        <div style="font-size:11px;color:#9ca3af;">
+          Offline Bonus: +20 Seeds are automatically awarded every 15 minutes.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Export PNG / Sprite Sheet -->
+  <div id="modalExport" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Export PNG</h3>
+        <button type="button" class="btn" data-close-modal>X</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-preview-box">
+          <img id="exportPreviewImg" alt="Preview" />
+        </div>
+
+        <div class="row-wrap">
+          <select id="exportScale" class="select-field">
+            <option value="1">Scale x1 (Original)</option>
+            <option value="4" selected>Scale x4</option>
+            <option value="8">Scale x8</option>
+            <option value="16">Scale x16</option>
+          </select>
+
+          <select id="exportMode" class="select-field">
+            <option value="single">Current Frame</option>
+            <option value="sheet">Sprite Sheet (All Frames)</option>
+          </select>
+        </div>
+
+        <div id="exportNativeAd" class="native-ad-slot"></div>
+
+        <button id="btnDownloadPng" type="button" class="btn btn-green">Download PNG (Watch Ad or 1 Ad-Skip)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HD Time Lock -->
+  <div id="modalTimeLock" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>HD Canvas Session Expired</h3>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13px;color:#d1d5db;">
+          Your 4-minute HD session has ended. Extend your session or safely convert your artwork to a free 32x32 canvas.
+        </p>
+        <button id="btnExtendHdAd" type="button" class="btn btn-primary">Extend +4 Min (Watch Ad or 1 Ad-Skip)</button>
+        <button id="btnExtendHdSeeds" type="button" class="btn btn-blue">Extend +4 Min for 30 Seeds</button>
+        <button id="btnConvert32" type="button" class="btn btn-green">Convert to 32x32 (Keep Art)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Rewarded Ad Timer (30s) -->
+  <div id="modalRewardAd" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="adModalTitle">Sponsored Break</h3>
+        <button id="btnCancelAdReward" type="button" class="btn btn-red">Cancel</button>
+      </div>
+      <div class="modal-body" style="align-items:center;text-align:center;">
+        <div id="adCountdownText" style="font-size:13px;font-weight:700;color:#fbbf24;">Watching Ad: 30s</div>
+        <div id="rewardAdContainer" style="width:300px;height:250px;background:#0b0f19;border:1px solid #2c3854;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;"></div>
+        <div class="row-wrap" style="justify-content:center;width:100%;">
+          <button id="btnOpenDirectAd" type="button" class="btn btn-blue">Visit Sponsor</button>
+          <button id="btnClaimAdReward" type="button" class="btn btn-green" disabled>Wait 30s...</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts in strict dependency order -->
+  <script src="core.js"></script>
+  <script src="tools.js"></script>
+  <script src="ui.js"></script>
+  <script src="ads.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

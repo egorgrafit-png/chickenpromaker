@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CraftTex Pro — Pixel & Texture Editor</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="manifest" href="manifest.json" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="topbar-row">
+        <span id="timerBadge" class="badge">32x32 FREE</span>
+        <span id="seedsBadge" class="badge">Seeds: 120</span>
+        <span id="skipsBadge" class="badge">Ad Skips: 2</span>
+        <span id="goldenBadge" class="badge" style="display:none;color:#fbbf24;">Golden: 0m</span>
+        <button id="btnUndo" type="button">Undo</button>
+        <button id="btnFit" type="button">Fit</button>
+        <button id="btnGrid" type="button" class="active">Grid</button>
+        <button id="btnTile" type="button">Tile</button>
+        <button id="btnSym" type="button">Sym: OFF</button>
+      </div>
+      <div class="topbar-row">
+        <button id="btnCanvasModal" type="button">Canvas</button>
+        <button id="btnLayersModal" type="button">Layers</button>
+        <button id="btnProjectsModal" type="button">Projects</button>
+        <button id="btnCubeModal" type="button">3D Cube</button>
+        <button id="btnColorModal" type="button">Color</button>
+        <button id="btnRewardsModal" type="button" class="primary">Rewards</button>
+        <button id="btnExportModal" type="button" class="primary">Export</button>
+      </div>
+    </header>
+
+    <main id="workspace">
+      <div id="canvasStage">
+        <canvas id="mainCanvas" width="32" height="32"></canvas>
+        <canvas id="overlayCanvas" width="32" height="32"></canvas>
+        <canvas id="gridCanvas" width="32" height="32"></canvas>
+      </div>
+      <div id="tilePreviewBox">
+        <canvas id="tilePreviewCanvas" width="96" height="96"></canvas>
+      </div>
+    </main>
+
+    <div id="brushSubbar" class="visible">
+      <span id="brushSubLabel">Brush</span>
+      <input id="brushSizeRange" type="range" min="1" max="16" value="1" />
+      <span id="brushSizeVal">1px</span>
+      <button id="btnBrushShape" type="button" class="sm-btn">Round</button>
+      <div id="airDensityWrap" style="display:none;align-items:center;gap:6px;">
+        <span>Flow</span>
+        <input id="airDensityRange" type="range" min="10" max="100" value="45" />
+        <span id="airDensityVal">45%</span>
+      </div>
+    </div>
+
+    <footer id="bottomDock">
+      <div id="toolsRow">
+        <button type="button" data-tool="brush" class="active">Brush</button>
+        <button type="button" data-tool="pencil">Pencil</button>
+        <button type="button" data-tool="eraser">Eraser</button>
+        <button type="button" data-tool="fill">Fill</button>
+        <button type="button" data-tool="picker">Picker</button>
+        <button type="button" data-tool="airbrush">Airbrush</button>
+        <button type="button" data-tool="line">Line</button>
+        <button type="button" data-tool="rect">Rect</button>
+        <button type="button" data-tool="circle">Circle</button>
+        <button type="button" data-tool="noise">Noise</button>
+        <button type="button" data-tool="darken">Darken</button>
+        <button type="button" data-tool="lighten">Lighten</button>
+        <button type="button" data-tool="blend">Blend</button>
+        <button type="button" data-tool="dither">Dither</button>
+        <button type="button" data-tool="select">Select</button>
+        <button type="button" data-tool="stamp">Stamp</button>
+      </div>
+
+      <div id="quickColorsRow">
+        <button id="activeColorChip" type="button" title="Open Color Picker"></button>
+        <div id="recentSwatches"></div>
+      </div>
+
+      <div id="bottomAdDock"></div>
+    </footer>
+  </div>
+
+  <!-- Canvas Modal -->
+  <div id="modalCanvas" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Canvas Size & Tools</h3>
+        <button type="button" class="close-modal" data-close="modalCanvas">X</button>
+      </div>
+      <div id="presetsGrid" class="presets-grid"></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <input id="customWInput" type="number" min="8" max="512" value="32" style="width:70px;" />
+        <span>x</span>
+        <input id="customHInput" type="number" min="8" max="512" value="32" style="width:70px;" />
+        <button id="btnApplyCustomSize" type="button" class="primary">Apply Custom</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="btnRotate90" type="button">Rotate 90°</button>
+        <button id="btnShiftLeft" type="button">Shift X-1</button>
+        <button id="btnShiftRight" type="button">Shift X+1</button>
+        <button id="btnClearCanvas" type="button" class="danger">Clear Layer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layers Modal -->
+  <div id="modalLayers" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Layers (Max 8)</h3>
+        <button type="button" class="close-modal" data-close="modalLayers">X</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="btnAddLayer" type="button" class="primary">+ Add Layer</button>
+        <button id="btnMergeDown" type="button">Merge Down</button>
+      </div>
+      <div id="layersList" class="scroll-list"></div>
+    </div>
+  </div>
+
+  <!-- Projects Modal -->
+  <div id="modalProjects" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Projects (32 Slots)</h3>
+        <button type="button" class="close-modal" data-close="modalProjects">X</button>
+      </div>
+      <div id="projectsList" class="scroll-list"></div>
+    </div>
+  </div>
+
+  <!-- Color Modal -->
+  <div id="modalColor" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Color & Palettes</h3>
+        <button type="button" class="close-modal" data-close="modalColor">X</button>
+      </div>
+      <div class="sv-wrapper">
+        <canvas id="svSquareCanvas" width="220" height="140"></canvas>
+        <canvas id="hueStripCanvas" width="26" height="140"></canvas>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span>Alpha</span>
+        <input id="alphaRange" type="range" min="0" max="255" value="255" style="flex:1;" />
+        <input id="hexColorInput" type="text" value="#f59e0b" style="width:90px;" />
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select id="paletteSelect" style="flex:1;">
+          <option value="minecraft">Minecraft Wool</option>
+          <option value="terracotta">Terracotta</option>
+          <option value="wood">Wood & Bark</option>
+          <option value="stone">Stone & Ore</option>
+          <option value="neon">Neon Glow</option>
+        </select>
+      </div>
+      <div id="paletteSwatches" class="palette-grid"></div>
+    </div>
+  </div>
+
+  <!-- 3D Cube Modal -->
+  <div id="modalCube" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>3D Block Preview</h3>
+        <button type="button" class="close-modal" data-close="modalCube">X</button>
+      </div>
+      <canvas id="cube3dCanvas" width="240" height="200" style="width:100%;height:200px;background:#090d16;border-radius:8px;border:1px solid #334155;"></canvas>
+    </div>
+  </div>
+
+  <!-- Rewards Modal -->
+  <div id="modalRewards" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Seeds & Daily Rewards</h3>
+        <button type="button" class="close-modal" data-close="modalRewards">X</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="btnDailyBonus" type="button" class="primary">Claim Daily (+50 Seeds)</button>
+        <button id="btnSpinRoulette" type="button">Spin Roulette</button>
+        <button id="btnWatchAdSeeds" type="button">+35 Seeds (Ad)</button>
+      </div>
+      <div id="rewardStatusText" style="font-size:12px;color:#94a3b8;">Ready to claim!</div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="modalExport" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Export PNG Texture</h3>
+        <button type="button" class="close-modal" data-close="modalExport">X</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="exp-scale-btn" data-scale="1">1x</button>
+        <button type="button" class="exp-scale-btn" data-scale="2">2x</button>
+        <button type="button" class="exp-scale-btn active" data-scale="4">4x</button>
+        <button type="button" class="exp-scale-btn" data-scale="8">8x</button>
+        <button type="button" class="exp-scale-btn" data-scale="16">16x</button>
+      </div>
+      <div id="exportDimInfo" style="font-size:12px;color:#fbbf24;">Output: 128 x 128 px (PNG)</div>
+      <button id="btnDownloadPng" type="button" class="primary">Download PNG</button>
+      <div id="exportModalAdBox"></div>
+    </div>
+  </div>
+
+  <!-- Time Lock Modal -->
+  <div id="modalTimeLock" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>HD Canvas Time Expired</h3>
+      </div>
+      <p style="font-size:12px;color:#cbd5e1;margin:0;">Your HD session time ended. Extend time with Seeds or convert safely to 32x32 FREE.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="btnExtendHdSeeds" type="button" class="primary">Extend +8m (50 Seeds)</button>
+        <button id="btnConvertFree32" type="button">Convert to 32x32 FREE</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="ui-builder.js"></script>
+  <script src="core.js"></script>
+  <script src="tools.js"></script>
+  <script src="features.js"></script>
+</body>
+</html>

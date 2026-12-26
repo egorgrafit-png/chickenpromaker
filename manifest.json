@@ -1,0 +1,23 @@
+{
+  "name": "Chicken Pro Maker",
+  "short_name": "ChickenPro",
+  "description": "Free online pixel art studio, sprite animator, and 3D cube texture previewer.",
+  "start_url": "/chickenpromaker/",
+  "scope": "/chickenpromaker/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0f19",
+  "theme_color": "#0b0f19",
+  "icons": [
+    {
+      "src": "favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "favicon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

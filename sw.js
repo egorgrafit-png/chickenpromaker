@@ -1,16 +1,17 @@
-/* Chicken Pro Maker - Offline Service Worker (sw.js) */
-const CACHE_NAME = 'chicken-pro-maker-v2';
+/* Chicken Pro Maker — Service Worker (sw.js) */
+const CACHE_NAME = 'chicken-pro-maker-v1';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './core.js',
-  './tools.js',
-  './ui.js',
-  './ads.js',
-  './app.js',
+  './tools-frames.js',
+  './ui-cube.js',
+  './text-fonts.js',
+  './ads-icons.js',
   './manifest.json',
-  './favicon.png'
+  './favicon.png',
+  './ui-atlas.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -28,18 +29,19 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== location.origin) return;
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+      return cached || fetch(event.request).then((resp) => {
+        if (resp && resp.status === 200) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
-        return res;
-      }).catch(() => caches.match('./index.html'));
+        return resp;
+      });
     })
   );
 });

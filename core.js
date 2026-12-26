@@ -1,912 +1,763 @@
-/* Chicken Pro Maker - Unified Core, Economy, Layers (#1-#8) & 32 Projects (core.js) */
+/* Chicken Pro Maker — Core Engine (core.js) */
 (function () {
   'use strict';
 
   const MAX_SEEDS = 999999;
-  const STORAGE_KEY_ECON = 'ctp_econ_v1';
-  const STORAGE_KEY_PROJ = 'ctp_projects_32_v1';
+  const STORAGE_KEY = 'cpm_state_v1';
+  const PROJECTS_KEY = 'cpm_projects_32_v1';
 
   const CTP = {
-    w: 32,
-    h: 32,
+    version: '1.0.0',
+    width: 32,
+    height: 32,
+    seeds: 100,
+    skips: 0,
+    dailyDate: '',
+    lastOfflineTs: Date.now(),
+    hdSeconds: 0,
+    hdActive: false,
+    noAdsUntil: 0,
+    directLink: 'https://araplhn.org/4/d1a65f3cfcabc6e584218a06193293a6',
+
+    tool: 'pencil',
+    brushForm: 'round',
+    brushSize: 1,
+    airFlow: 60,
+    color: { r: 220, g: 38, b: 38, a: 255 },
+    recentColors: [
+      '#dc2626', '#f59e0b', '#10b981', '#3b82f6',
+      '#8b5cf6', '#ec4899', '#ffffff', '#111827'
+    ],
+
+    grid: true,
+    tile3x3: false,
+    symX: false,
+
     zoom: 12,
     panX: 0,
     panY: 0,
-    grid: true,
-    tile: false,
-    symX: false,
-    onionSkin: false,
-
-    tool: 'pencil',
-    brushSize: 1,
-    brushShape: 'square',
-    airbrushFlow: 50,
-    color: { r: 220, g: 38, b: 38, a: 255 },
-    recentColors: ['#dc2626', '#fbbf24', '#ffffff', '#111827', '#2563eb', '#16a34a'],
-
-    layers: [],
-    activeLayerIdx: 0,
-    undoStack: [],
-    maxUndo: 25,
-
-    selection: null,
-    clipboard: null,
-    stampBuffer: null,
 
     frames: [],
-    currentFrameIdx: 0,
+    currentFrame: 0,
+    activeLayerIdx: 0,
     fps: 8,
-    loop: true,
-    isPlaying: false,
+    playing: false,
     playTimer: null,
 
-    seeds: 100,
-    adSkips: 0,
-    goldenToolUntil: 0,
-    lastDailyClaim: '',
-    lastOfflineTick: Date.now(),
+    undoStack: [],
+    selection: null,
+    clipboard: null,
+    stampData: null,
 
-    hdExpiresAt: 0,
-    hdTimer: null,
+    cubeFaces: {
+      front: 'current',
+      back: 'current',
+      top: 'current',
+      bottom: 'current',
+      left: 'current',
+      right: 'current'
+    },
 
-    mainCanvas: null,
-    mainCtx: null,
-    compCanvas: null,
-    compCtx: null
-  };
-
-  window.CTP = CTP;
-  window.APP = CTP;
-  window.state = CTP;
-  window.AppState = CTP;
-
-  /* Safe Economy & Seeds System */
-  CTP.sanitizeNumber = function (val, fallback) {
-    const n = Number(val);
-    if (!Number.isFinite(n) || Number.isNaN(n)) return fallback;
-    return Math.max(0, Math.min(MAX_SEEDS, Math.floor(n)));
-  };
-
-  CTP.loadEconomy = function () {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_ECON);
-      if (raw) {
-        const data = JSON.parse(raw);
-        CTP.seeds = CTP.sanitizeNumber(data.seeds, 100);
-        CTP.adSkips = CTP.sanitizeNumber(data.adSkips, 0);
-        CTP.goldenToolUntil = Number(data.goldenToolUntil) || 0;
-        CTP.lastDailyClaim = String(data.lastDailyClaim || '');
-        CTP.lastOfflineTick = Number(data.lastOfflineTick) || Date.now();
+    safeBind(elOrId, eventName, handler) {
+      try {
+        const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+        if (!el) return;
+        el.addEventListener(eventName, function (e) {
+          try {
+            handler(e, el);
+          } catch (err) {
+            console.error('[CTP Handler Error]', elOrId, err);
+          }
+        });
+      } catch (err) {
+        console.error('[CTP Bind Error]', elOrId, err);
       }
-    } catch (e) {
-      CTP.seeds = 100;
-    }
+    },
 
-    const now = Date.now();
-    const elapsed = now - CTP.lastOfflineTick;
-    const intervals = Math.floor(elapsed / (15 * 60 * 1000));
-    if (intervals > 0) {
-      const bonus = Math.min(200, intervals * 20);
-      CTP.addSeeds(bonus, true);
-      CTP.lastOfflineTick = now;
-      CTP.saveEconomy();
-      setTimeout(() => CTP.toast('Offline bonus: +' + bonus + ' Seeds'), 800);
-    }
-  };
+    toast(msg) {
+      const el = document.getElementById('toastMsg');
+      if (!el) return;
+      el.textContent = String(msg);
+      el.classList.add('show');
+      clearTimeout(CTP._toastTimer);
+      CTP._toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    },
 
-  CTP.saveEconomy = function () {
-    try {
-      CTP.seeds = CTP.sanitizeNumber(CTP.seeds, 0);
-      CTP.adSkips = CTP.sanitizeNumber(CTP.adSkips, 0);
-      localStorage.setItem(STORAGE_KEY_ECON, JSON.stringify({
-        seeds: CTP.seeds,
-        adSkips: CTP.adSkips,
-        goldenToolUntil: CTP.goldenToolUntil,
-        lastDailyClaim: CTP.lastDailyClaim,
-        lastOfflineTick: CTP.lastOfflineTick
-      }));
-    } catch (e) {}
-  };
+    clampSeeds(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n) || Number.isNaN(n)) return 0;
+      return Math.max(0, Math.min(MAX_SEEDS, Math.floor(n)));
+    },
 
-  CTP.addSeeds = function (amount, silent) {
-    const safeAdd = CTP.sanitizeNumber(amount, 0);
-    CTP.seeds = Math.min(MAX_SEEDS, CTP.sanitizeNumber(CTP.seeds, 0) + safeAdd);
-    CTP.saveEconomy();
-    CTP.updateHud();
-    if (!silent && safeAdd > 0) {
-      CTP.toast('+' + safeAdd + ' Seeds');
-    }
-  };
+    addSeeds(delta) {
+      const d = Number(delta);
+      if (!Number.isFinite(d) || Number.isNaN(d)) return;
+      CTP.seeds = CTP.clampSeeds(CTP.seeds + Math.floor(d));
+      CTP.saveMeta();
+      CTP.updateHUD();
+    },
 
-  CTP.spendSeeds = function (cost) {
-    const safeCost = CTP.sanitizeNumber(cost, 0);
-    if (CTP.seeds < safeCost) return false;
-    CTP.seeds = Math.max(0, CTP.seeds - safeCost);
-    CTP.saveEconomy();
-    CTP.updateHud();
-    return true;
-  };
+    spendSeeds(cost) {
+      const c = Math.max(0, Math.floor(Number(cost) || 0));
+      if (CTP.seeds < c) return false;
+      CTP.seeds = CTP.clampSeeds(CTP.seeds - c);
+      CTP.saveMeta();
+      CTP.updateHUD();
+      return true;
+    },
 
-  CTP.isGoldenToolActive = function () {
-    return Date.now() < (CTP.goldenToolUntil || 0);
-  };
+    addSkips(delta) {
+      const d = Math.floor(Number(delta) || 0);
+      CTP.skips = Math.max(0, Math.min(9999, CTP.skips + d));
+      CTP.saveMeta();
+      CTP.updateHUD();
+    },
 
-  /* Color Utilities */
-  CTP.rgbaToHex = function (r, g, b) {
-    const toHex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-    return '#' + toHex(r) + toHex(g) + toHex(b);
-  };
+    saveMeta() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          seeds: CTP.seeds,
+          skips: CTP.skips,
+          dailyDate: CTP.dailyDate,
+          lastOfflineTs: CTP.lastOfflineTs,
+          noAdsUntil: CTP.noAdsUntil,
+          recentColors: CTP.recentColors
+        }));
+      } catch (e) {}
+    },
 
-  CTP.hexToRgba = function (hex) {
-    const clean = String(hex || '').replace('#', '').trim();
-    if (clean.length === 3) {
-      return {
-        r: parseInt(clean[0] + clean[0], 16) || 0,
-        g: parseInt(clean[1] + clean[1], 16) || 0,
-        b: parseInt(clean[2] + clean[2], 16) || 0,
-        a: 255
-      };
-    }
-    return {
-      r: parseInt(clean.slice(0, 2), 16) || 0,
-      g: parseInt(clean.slice(2, 4), 16) || 0,
-      b: parseInt(clean.slice(4, 6), 16) || 0,
-      a: 255
-    };
-  };
-
-  CTP.setColor = function (r, g, b, a) {
-    CTP.color = {
-      r: Math.max(0, Math.min(255, Math.round(r))),
-      g: Math.max(0, Math.min(255, Math.round(g))),
-      b: Math.max(0, Math.min(255, Math.round(b))),
-      a: a === undefined ? 255 : Math.max(0, Math.min(255, Math.round(a)))
-    };
-    const hex = CTP.rgbaToHex(CTP.color.r, CTP.color.g, CTP.color.b);
-    const sw = document.getElementById('activeColorSwatch');
-    if (sw) sw.style.background = hex;
-    const hexIn = document.getElementById('hexColorInput');
-    if (hexIn) hexIn.value = hex;
-    const nat = document.getElementById('nativeColorPicker');
-    if (nat) nat.value = hex;
-  };
-
-  CTP.pushRecentColor = function () {
-    const hex = CTP.rgbaToHex(CTP.color.r, CTP.color.g, CTP.color.b).toLowerCase();
-    CTP.recentColors = [hex, ...CTP.recentColors.filter(c => c.toLowerCase() !== hex)].slice(0, 12);
-    if (typeof CTP.renderPaletteUI === 'function') CTP.renderPaletteUI();
-  };
-
-  /* Layers (#1-#8 Priority Only, Strictly No Text Names) */
-  CTP.createLayer = function (priority) {
-    const c = document.createElement('canvas');
-    c.width = CTP.w;
-    c.height = CTP.h;
-    const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = false;
-    return {
-      id: 'layer_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-      priority: Math.max(1, Math.min(8, Number(priority) || 1)),
-      visible: true,
-      opacity: 1,
-      canvas: c,
-      ctx: ctx
-    };
-  };
-
-  CTP.getSortedLayers = function () {
-    return [...CTP.layers].sort((a, b) => a.priority - b.priority);
-  };
-
-  CTP.getActiveLayer = function () {
-    if (!CTP.layers.length) {
-      CTP.layers.push(CTP.createLayer(1));
-      CTP.activeLayerIdx = 0;
-    }
-    if (CTP.activeLayerIdx < 0 || CTP.activeLayerIdx >= CTP.layers.length) {
-      CTP.activeLayerIdx = 0;
-    }
-    return CTP.layers[CTP.activeLayerIdx];
-  };
-
-  CTP.addLayer = function () {
-    if (CTP.layers.length >= 8) {
-      CTP.toast('Maximum 8 layers (#1-#8)');
-      return;
-    }
-    CTP.saveUndo();
-    const used = new Set(CTP.layers.map(l => l.priority));
-    let nextPrio = 1;
-    for (let p = 1; p <= 8; p++) {
-      if (!used.has(p)) {
-        nextPrio = p;
-        break;
-      }
-    }
-    const nl = CTP.createLayer(nextPrio);
-    CTP.layers.push(nl);
-    CTP.activeLayerIdx = CTP.layers.length - 1;
-    CTP.renderLayersUI();
-    CTP.render();
-  };
-
-  CTP.deleteLayer = function (idx) {
-    if (CTP.layers.length <= 1) {
-      CTP.toast('At least 1 layer is required');
-      return;
-    }
-    CTP.saveUndo();
-    CTP.layers.splice(idx, 1);
-    CTP.activeLayerIdx = Math.max(0, Math.min(CTP.layers.length - 1, CTP.activeLayerIdx));
-    CTP.renderLayersUI();
-    CTP.render();
-  };
-
-  CTP.mergeLayerDown = function () {
-    const sorted = CTP.getSortedLayers();
-    const active = CTP.getActiveLayer();
-    const sIdx = sorted.indexOf(active);
-    if (sIdx <= 0) {
-      CTP.toast('No lower layer to merge');
-      return;
-    }
-    CTP.saveUndo();
-    const below = sorted[sIdx - 1];
-    below.ctx.save();
-    below.ctx.globalAlpha = active.opacity;
-    below.ctx.drawImage(active.canvas, 0, 0);
-    below.ctx.restore();
-
-    const rawIdx = CTP.layers.indexOf(active);
-    CTP.layers.splice(rawIdx, 1);
-    CTP.activeLayerIdx = CTP.layers.indexOf(below);
-    CTP.renderLayersUI();
-    CTP.render();
-    CTP.toast('Layers merged');
-  };
-
-  CTP.renderLayersUI = function () {
-    const list = document.getElementById('layersList');
-    if (!list) return;
-    list.innerHTML = '';
-
-    const displayOrder = [...CTP.layers]
-      .map((layer, rawIdx) => ({ layer, rawIdx }))
-      .sort((a, b) => b.layer.priority - a.layer.priority);
-
-    displayOrder.forEach(({ layer, rawIdx }) => {
-      const row = document.createElement('div');
-      row.className = 'layer-row' + (rawIdx === CTP.activeLayerIdx ? ' active' : '');
-      row.addEventListener('click', (e) => {
-        if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
-        CTP.activeLayerIdx = rawIdx;
-        CTP.renderLayersUI();
-      });
-
-      const prioSel = document.createElement('select');
-      prioSel.className = 'select-field';
-      prioSel.style.padding = '4px 6px';
-      for (let p = 1; p <= 8; p++) {
-        const opt = document.createElement('option');
-        opt.value = String(p);
-        opt.textContent = '#' + p;
-        if (layer.priority === p) opt.selected = true;
-        prioSel.appendChild(opt);
-      }
-      prioSel.addEventListener('change', () => {
-        layer.priority = parseInt(prioSel.value, 10) || 1;
-        CTP.renderLayersUI();
-        CTP.render();
-      });
-
-      const thumb = document.createElement('canvas');
-      thumb.width = 28;
-      thumb.height = 28;
-      thumb.className = 'layer-thumb';
-      const tctx = thumb.getContext('2d');
-      tctx.imageSmoothingEnabled = false;
-      tctx.drawImage(layer.canvas, 0, 0, 28, 28);
-
-      const visBtn = document.createElement('button');
-      visBtn.type = 'button';
-      visBtn.className = 'btn' + (layer.visible ? ' active' : '');
-      visBtn.style.minHeight = '30px';
-      visBtn.style.padding = '4px 8px';
-      visBtn.textContent = layer.visible ? 'ON' : 'OFF';
-      visBtn.addEventListener('click', () => {
-        layer.visible = !layer.visible;
-        CTP.renderLayersUI();
-        CTP.render();
-      });
-
-      const opRange = document.createElement('input');
-      opRange.type = 'range';
-      opRange.min = '0';
-      opRange.max = '100';
-      opRange.value = String(Math.round(layer.opacity * 100));
-      opRange.style.flex = '1';
-      opRange.addEventListener('input', () => {
-        layer.opacity = (parseInt(opRange.value, 10) || 0) / 100;
-        CTP.render();
-      });
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'btn btn-red';
-      delBtn.style.minHeight = '30px';
-      delBtn.style.padding = '4px 8px';
-      delBtn.textContent = 'X';
-      delBtn.addEventListener('click', () => CTP.deleteLayer(rawIdx));
-
-      row.appendChild(prioSel);
-      row.appendChild(thumb);
-      row.appendChild(visBtn);
-      row.appendChild(opRange);
-      row.appendChild(delBtn);
-      list.appendChild(row);
-    });
-  };
-
-  /* Undo Stack */
-  CTP.saveUndo = function () {
-    const snap = {
-      w: CTP.w,
-      h: CTP.h,
-      activeLayerIdx: CTP.activeLayerIdx,
-      layers: CTP.layers.map(l => ({
-        priority: l.priority,
-        visible: l.visible,
-        opacity: l.opacity,
-        data: l.ctx.getImageData(0, 0, CTP.w, CTP.h)
-      }))
-    };
-    CTP.undoStack.push(snap);
-    if (CTP.undoStack.length > CTP.maxUndo) CTP.undoStack.shift();
-  };
-
-  CTP.undo = function () {
-    if (!CTP.undoStack.length) {
-      CTP.toast('Nothing to undo');
-      return;
-    }
-    const snap = CTP.undoStack.pop();
-    CTP.w = snap.w;
-    CTP.h = snap.h;
-    CTP.layers = snap.layers.map(item => {
-      const l = CTP.createLayer(item.priority);
-      l.visible = item.visible;
-      l.opacity = item.opacity;
-      l.ctx.putImageData(item.data, 0, 0);
-      return l;
-    });
-    CTP.activeLayerIdx = Math.max(0, Math.min(CTP.layers.length - 1, snap.activeLayerIdx));
-    CTP.updateHud();
-    CTP.renderLayersUI();
-    CTP.render();
-    if (typeof CTP.syncCurrentFrameFromLayers === 'function') CTP.syncCurrentFrameFromLayers();
-  };
-
-  /* Canvas Size & Paid HD Timer */
-  CTP.getPresetCost = function (size) {
-    if (size <= 64) return 0;
-    if (size <= 96) return 25;
-    if (size <= 128) return 40;
-    if (size <= 256) return 70;
-    if (size <= 512) return 120;
-    if (size <= 1024) return 200;
-    return 350;
-  };
-
-  CTP.resizeCanvas = function (newW, newH, preserveArt) {
-    newW = Math.max(8, Math.min(2048, Math.round(newW)));
-    newH = Math.max(8, Math.min(2048, Math.round(newH)));
-    CTP.saveUndo();
-
-    const oldW = CTP.w;
-    const oldH = CTP.h;
-    CTP.w = newW;
-    CTP.h = newH;
-
-    CTP.layers.forEach(l => {
-      const tmp = document.createElement('canvas');
-      tmp.width = oldW;
-      tmp.height = oldH;
-      tmp.getContext('2d').drawImage(l.canvas, 0, 0);
-
-      l.canvas.width = newW;
-      l.canvas.height = newH;
-      l.ctx = l.canvas.getContext('2d', { willReadFrequently: true });
-      l.ctx.imageSmoothingEnabled = false;
-      if (preserveArt) {
-        l.ctx.drawImage(tmp, 0, 0, oldW, oldH, 0, 0, newW, newH);
-      }
-    });
-
-    CTP.frames.forEach(f => {
-      if (!f || !f.layers) return;
-      f.layers.forEach(fl => {
-        const tmp = document.createElement('canvas');
-        tmp.width = oldW;
-        tmp.height = oldH;
-        tmp.getContext('2d').drawImage(fl.canvas, 0, 0);
-
-        fl.canvas.width = newW;
-        fl.canvas.height = newH;
-        fl.ctx = fl.canvas.getContext('2d', { willReadFrequently: true });
-        fl.ctx.imageSmoothingEnabled = false;
-        if (preserveArt) {
-          fl.ctx.drawImage(tmp, 0, 0, oldW, oldH, 0, 0, newW, newH);
+    loadMeta() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          CTP.seeds = CTP.clampSeeds(data.seeds !== undefined ? data.seeds : 100);
+          CTP.skips = Math.max(0, Math.min(9999, Math.floor(Number(data.skips) || 0)));
+          CTP.dailyDate = typeof data.dailyDate === 'string' ? data.dailyDate : '';
+          CTP.lastOfflineTs = Number(data.lastOfflineTs) || Date.now();
+          CTP.noAdsUntil = Number(data.noAdsUntil) || 0;
+          if (Array.isArray(data.recentColors) && data.recentColors.length) {
+            CTP.recentColors = data.recentColors.slice(0, 8);
+          }
         }
+      } catch (e) {}
+
+      const now = Date.now();
+      const elapsed = now - CTP.lastOfflineTs;
+      const intervals = Math.floor(elapsed / (15 * 60 * 1000));
+      if (intervals > 0) {
+        const bonus = Math.min(48, intervals) * 20;
+        CTP.lastOfflineTs = now;
+        CTP.addSeeds(bonus);
+        setTimeout(() => CTP.toast('Offline bonus: +' + bonus + ' Seeds'), 900);
+      } else {
+        CTP.lastOfflineTs = now;
+        CTP.saveMeta();
+      }
+    },
+
+    claimDaily() {
+      const today = new Date().toISOString().slice(0, 10);
+      if (CTP.dailyDate === today) {
+        CTP.toast('Daily +50 already claimed today');
+        return;
+      }
+      CTP.dailyDate = today;
+      CTP.addSeeds(50);
+      CTP.toast('Daily bonus: +50 Seeds!');
+    },
+
+    rgbaStr(c) {
+      const col = c || CTP.color;
+      return `rgba(${col.r},${col.g},${col.b},${(col.a / 255).toFixed(3)})`;
+    },
+
+    hexFromColor(c) {
+      const col = c || CTP.color;
+      const h = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+      return '#' + h(col.r) + h(col.g) + h(col.b);
+    },
+
+    setColorFromHex(hex, alpha) {
+      const clean = String(hex).replace('#', '').trim();
+      if (clean.length === 6) {
+        CTP.color.r = parseInt(clean.slice(0, 2), 16) || 0;
+        CTP.color.g = parseInt(clean.slice(2, 4), 16) || 0;
+        CTP.color.b = parseInt(clean.slice(4, 6), 16) || 0;
+        if (alpha !== undefined) CTP.color.a = Math.max(0, Math.min(255, alpha));
+        CTP.pushRecentColor(CTP.hexFromColor());
+        CTP.updateColorUI();
+      }
+    },
+
+    pushRecentColor(hex) {
+      const norm = hex.toLowerCase();
+      CTP.recentColors = [norm, ...CTP.recentColors.filter((x) => x !== norm)].slice(0, 8);
+      CTP.saveMeta();
+    },
+
+    updateColorUI() {
+      const sw = document.getElementById('activeColorSwatch');
+      if (sw) sw.style.background = CTP.rgbaStr();
+      const qp = document.getElementById('quickPalette');
+      if (qp) {
+        qp.innerHTML = '';
+        CTP.recentColors.forEach((hex) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'quick-dot' + (CTP.hexFromColor() === hex ? ' active' : '');
+          btn.style.background = hex;
+          btn.addEventListener('click', () => CTP.setColorFromHex(hex, 255));
+          qp.appendChild(btn);
+        });
+      }
+    },
+
+    createLayerCanvas(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w || CTP.width;
+      c.height = h || CTP.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = false;
+      return c;
+    },
+
+    createLayer(priority, w, h) {
+      return {
+        priority: Math.max(1, Math.min(8, priority || 1)),
+        visible: true,
+        opacity: 1,
+        canvas: CTP.createLayerCanvas(w, h)
+      };
+    },
+
+    createFrame(w, h, durationMs) {
+      return {
+        durationMs: durationMs || Math.round(1000 / Math.max(1, CTP.fps)),
+        layers: [CTP.createLayer(1, w, h)]
+      };
+    },
+
+    getFrame(idx) {
+      const i = idx !== undefined ? idx : CTP.currentFrame;
+      return CTP.frames[i] || CTP.frames[0];
+    },
+
+    getActiveLayer() {
+      const fr = CTP.getFrame();
+      if (!fr) return null;
+      if (CTP.activeLayerIdx >= fr.layers.length) CTP.activeLayerIdx = fr.layers.length - 1;
+      return fr.layers[CTP.activeLayerIdx];
+    },
+
+    sortLayersAllFrames() {
+      const activeLayer = CTP.getActiveLayer();
+      CTP.frames.forEach((fr) => {
+        fr.layers.sort((a, b) => a.priority - b.priority);
       });
-      if (typeof CTP.refreshFrameThumb === 'function') CTP.refreshFrameThumb(f);
-    });
-
-    CTP.selection = null;
-    CTP.fitCanvasToWorkspace();
-    CTP.updateHud();
-    CTP.renderLayersUI();
-    if (typeof CTP.renderFramesUI === 'function') CTP.renderFramesUI();
-    CTP.render();
-  };
-
-  CTP.applyCanvasChoice = function (newW, newH, preserveArt) {
-    const maxDim = Math.max(newW, newH);
-    const cost = CTP.getPresetCost(maxDim);
-    if (cost > 0) {
-      if (!CTP.spendSeeds(cost)) {
-        CTP.toast('Not enough Seeds (' + cost + ' required)');
-        return false;
+      const curFr = CTP.getFrame();
+      if (activeLayer && curFr) {
+        const found = curFr.layers.indexOf(activeLayer);
+        if (found >= 0) CTP.activeLayerIdx = found;
       }
-      CTP.startHdTimer(4 * 60);
-    } else {
-      CTP.stopHdTimer();
-    }
-    CTP.resizeCanvas(newW, newH, preserveArt);
-    return true;
-  };
+    },
 
-  CTP.startHdTimer = function (seconds) {
-    CTP.hdExpiresAt = Date.now() + seconds * 1000;
-    clearInterval(CTP.hdTimer);
-    CTP.updateHud();
-    CTP.hdTimer = setInterval(() => {
-      const rem = Math.max(0, Math.ceil((CTP.hdExpiresAt - Date.now()) / 1000));
-      CTP.updateHud();
-      if (rem <= 0) {
-        clearInterval(CTP.hdTimer);
-        CTP.openModal('modalTimeLock');
+    syncLayerStructure() {
+      const base = CTP.getFrame();
+      if (!base) return;
+      base.layers.sort((a, b) => a.priority - b.priority);
+      const count = base.layers.length;
+      CTP.frames.forEach((fr, fIdx) => {
+        if (fIdx === CTP.currentFrame) return;
+        while (fr.layers.length < count) {
+          const p = base.layers[fr.layers.length].priority;
+          fr.layers.push(CTP.createLayer(p, CTP.width, CTP.height));
+        }
+        if (fr.layers.length > count) {
+          fr.layers.length = count;
+        }
+        for (let i = 0; i < count; i++) {
+          fr.layers[i].priority = base.layers[i].priority;
+        }
+        fr.layers.sort((a, b) => a.priority - b.priority);
+      });
+    },
+
+    pushUndo() {
+      const fr = CTP.getFrame();
+      if (!fr) return;
+      const snap = {
+        frameIdx: CTP.currentFrame,
+        width: CTP.width,
+        height: CTP.height,
+        layers: fr.layers.map((l) => {
+          const copy = CTP.createLayerCanvas(CTP.width, CTP.height);
+          copy.getContext('2d').drawImage(l.canvas, 0, 0);
+          return { priority: l.priority, visible: l.visible, opacity: l.opacity, canvas: copy };
+        })
+      };
+      CTP.undoStack.push(snap);
+      if (CTP.undoStack.length > 25) CTP.undoStack.shift();
+    },
+
+    undo() {
+      if (!CTP.undoStack.length) {
+        CTP.toast('Nothing to undo');
+        return;
       }
-    }, 1000);
-  };
-
-  CTP.stopHdTimer = function () {
-    CTP.hdExpiresAt = 0;
-    clearInterval(CTP.hdTimer);
-    CTP.updateHud();
-  };
-
-  CTP.extendHdSession = function (minutes) {
-    CTP.closeAllModals();
-    CTP.startHdTimer(minutes * 60);
-    CTP.toast('HD Canvas extended by +' + minutes + ' min');
-  };
-
-  CTP.convertToFreeCanvas32 = function () {
-    CTP.stopHdTimer();
-    CTP.resizeCanvas(32, 32, true);
-    CTP.closeAllModals();
-    CTP.toast('Converted to free 32x32 canvas');
-  };
-
-  /* 32 Project Slots */
-  CTP.getProjectsArray = function () {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_PROJ);
-      const arr = raw ? JSON.parse(raw) : [];
-      const res = new Array(32).fill(null);
-      if (Array.isArray(arr)) {
-        for (let i = 0; i < 32; i++) res[i] = arr[i] || null;
+      const snap = CTP.undoStack.pop();
+      if (snap.width !== CTP.width || snap.height !== CTP.height) {
+        CTP.toast('Canvas size changed');
+        return;
       }
-      return res;
-    } catch (e) {
-      return new Array(32).fill(null);
-    }
-  };
+      CTP.currentFrame = Math.min(snap.frameIdx, CTP.frames.length - 1);
+      CTP.frames[CTP.currentFrame].layers = snap.layers;
+      if (typeof CTP.refreshLayersUI === 'function') CTP.refreshLayersUI();
+      if (typeof CTP.refreshFramesUI === 'function') CTP.refreshFramesUI();
+      CTP.toast('Undone');
+    },
 
-  CTP.saveProjectSlot = function (slotIdx) {
-    try {
-      CTP.render();
-      const projects = CTP.getProjectsArray();
-      const thumb = document.createElement('canvas');
-      thumb.width = 48;
-      thumb.height = 48;
-      const tctx = thumb.getContext('2d');
-      tctx.imageSmoothingEnabled = false;
-      tctx.drawImage(CTP.compCanvas, 0, 0, 48, 48);
+    compositeFrame(frameObj, targetCanvas) {
+      const c = targetCanvas || CTP.createLayerCanvas(CTP.width, CTP.height);
+      c.width = CTP.width;
+      c.height = CTP.height;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, CTP.width, CTP.height);
+      const sorted = [...frameObj.layers].sort((a, b) => a.priority - b.priority);
+      sorted.forEach((l) => {
+        if (!l.visible) return;
+        ctx.save();
+        ctx.globalAlpha = l.opacity;
+        ctx.drawImage(l.canvas, 0, 0);
+        ctx.restore();
+      });
+      return c;
+    },
 
-      projects[slotIdx] = {
-        w: CTP.w,
-        h: CTP.h,
-        updatedAt: Date.now(),
-        thumb: thumb.toDataURL('image/png'),
-        layers: CTP.layers.map(l => ({
+    loadFaviconToCanvas() {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const layer = CTP.getActiveLayer();
+        if (!layer) return;
+        const ctx = layer.canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, CTP.width, CTP.height);
+        ctx.drawImage(img, 0, 0, CTP.width, CTP.height);
+        if (typeof CTP.refreshLayersUI === 'function') CTP.refreshLayersUI();
+        if (typeof CTP.refreshFramesUI === 'function') CTP.refreshFramesUI();
+      };
+      img.src = 'favicon.png?v=' + Date.now();
+    },
+
+    resizeCanvas(newW, newH, preserveArt, isFreeConversion) {
+      const w = Math.max(8, Math.min(2048, Math.floor(Number(newW) || 32)));
+      const h = Math.max(8, Math.min(2048, Math.floor(Number(newH) || 32)));
+      const isHD = w > 64 || h > 64;
+
+      if (isHD && !isFreeConversion) {
+        const costMap = { 96: 25, 128: 40, 256: 70, 512: 120, 1024: 200, 2048: 350 };
+        const maxSide = Math.max(w, h);
+        let cost = costMap[maxSide] || Math.min(400, Math.round(maxSide / 5));
+        if (!CTP.spendSeeds(cost)) {
+          CTP.toast('Need ' + cost + ' Seeds for HD canvas');
+          return false;
+        }
+        CTP.hdActive = true;
+        CTP.hdSeconds = 240;
+      } else if (!isHD) {
+        CTP.hdActive = false;
+        CTP.hdSeconds = 0;
+      }
+
+      CTP.frames.forEach((fr) => {
+        fr.layers.forEach((l) => {
+          const next = CTP.createLayerCanvas(w, h);
+          if (preserveArt) {
+            const nctx = next.getContext('2d');
+            nctx.imageSmoothingEnabled = false;
+            nctx.drawImage(l.canvas, 0, 0, w, h);
+          }
+          l.canvas = next;
+        });
+      });
+
+      CTP.width = w;
+      CTP.height = h;
+      CTP.selection = null;
+      CTP.undoStack = [];
+      CTP.fitCanvas();
+      CTP.updateHUD();
+      if (typeof CTP.refreshLayersUI === 'function') CTP.refreshLayersUI();
+      if (typeof CTP.refreshFramesUI === 'function') CTP.refreshFramesUI();
+      CTP.toast('Canvas: ' + w + 'x' + h);
+      return true;
+    },
+
+    fitCanvas() {
+      const mc = document.getElementById('mainCanvas');
+      if (!mc) return;
+      const rect = mc.getBoundingClientRect();
+      const cw = rect.width || 300;
+      const ch = rect.height || 300;
+      const pad = 28;
+      const zx = (cw - pad * 2) / CTP.width;
+      const zy = (ch - pad * 2) / CTP.height;
+      CTP.zoom = Math.max(0.2, Math.min(48, Math.min(zx, zy)));
+      CTP.panX = (cw - CTP.width * CTP.zoom) / 2;
+      CTP.panY = (ch - CTP.height * CTP.zoom) / 2;
+    },
+
+    updateHUD() {
+      const bs = document.getElementById('badgeSize');
+      if (bs) bs.textContent = CTP.width + 'x' + CTP.height;
+      const ss = document.getElementById('statSeeds');
+      if (ss) ss.textContent = String(CTP.seeds);
+      const sk = document.getElementById('statSkips');
+      if (sk) sk.textContent = String(CTP.skips);
+      const pill = document.getElementById('statTimerPill');
+      const tm = document.getElementById('statTimer');
+      if (pill && tm) {
+        if (CTP.hdActive && CTP.hdSeconds > 0) {
+          pill.classList.remove('hidden');
+          const m = String(Math.floor(CTP.hdSeconds / 60)).padStart(2, '0');
+          const s = String(CTP.hdSeconds % 60).padStart(2, '0');
+          tm.textContent = m + ':' + s;
+        } else {
+          pill.classList.add('hidden');
+        }
+      }
+    },
+
+    startTimers() {
+      setInterval(() => {
+        if (CTP.hdActive && CTP.hdSeconds > 0) {
+          CTP.hdSeconds -= 1;
+          CTP.updateHUD();
+          if (CTP.hdSeconds <= 0) {
+            CTP.hdActive = false;
+            if (typeof CTP.openModal === 'function') CTP.openModal('modalHdExpired');
+          }
+        }
+      }, 1000);
+    },
+
+    randomExportCode() {
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      const len = 6 + Math.floor(Math.random() * 13);
+      let out = '';
+      for (let i = 0; i < len; i++) {
+        out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return out;
+    },
+
+    buildExportCanvas(mode, scale, format) {
+      const sc = Math.max(1, Math.min(16, Math.floor(Number(scale) || 1)));
+      const isSheet = mode === 'sheet';
+      const count = isSheet ? CTP.frames.length : 1;
+      const out = document.createElement('canvas');
+      out.width = CTP.width * sc * count;
+      out.height = CTP.height * sc;
+      const ctx = out.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      if (format === 'jpg') {
+        ctx.fillStyle = '#0b0f19';
+        ctx.fillRect(0, 0, out.width, out.height);
+      }
+
+      if (isSheet) {
+        CTP.frames.forEach((fr, idx) => {
+          const comp = CTP.compositeFrame(fr);
+          ctx.drawImage(comp, idx * CTP.width * sc, 0, CTP.width * sc, CTP.height * sc);
+        });
+      } else {
+        const comp = CTP.compositeFrame(CTP.getFrame());
+        ctx.drawImage(comp, 0, 0, CTP.width * sc, CTP.height * sc);
+      }
+      return out;
+    },
+
+    downloadExport(mode, scale, format) {
+      const fmt = ['png', 'webp', 'jpg'].includes(format) ? format : 'png';
+      const mime = fmt === 'jpg' ? 'image/jpeg' : (fmt === 'webp' ? 'image/webp' : 'image/png');
+      const canvas = CTP.buildExportCanvas(mode, scale, fmt);
+      const dataUrl = canvas.toDataURL(mime, 0.95);
+      const filename = 'chicken-pro-maker-' + CTP.randomExportCode() + '.' + fmt;
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      CTP.toast('Saved: ' + filename);
+    },
+
+    getProjectsList() {
+      try {
+        const raw = localStorage.getItem(PROJECTS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    },
+
+    saveProjectSlot(slotIdx, customName) {
+      const list = CTP.getProjectsList();
+      const comp = CTP.compositeFrame(CTP.getFrame());
+      const thumb = comp.toDataURL('image/png');
+      const framesData = CTP.frames.map((fr) => ({
+        durationMs: fr.durationMs,
+        layers: fr.layers.map((l) => ({
           priority: l.priority,
           visible: l.visible,
           opacity: l.opacity,
-          png: l.canvas.toDataURL('image/png')
+          dataUrl: l.canvas.toDataURL('image/png')
         }))
+      }));
+      list[slotIdx] = {
+        name: customName || ('Project #' + (slotIdx + 1)),
+        width: CTP.width,
+        height: CTP.height,
+        fps: CTP.fps,
+        date: new Date().toLocaleDateString(),
+        thumb,
+        frames: framesData
       };
-      localStorage.setItem(STORAGE_KEY_PROJ, JSON.stringify(projects));
-      CTP.renderProjectsList();
-      CTP.toast('Saved to Slot #' + (slotIdx + 1));
-    } catch (e) {
-      CTP.toast('Storage limit reached — clear an unused slot');
-    }
-  };
-
-  CTP.loadProjectSlot = function (slotIdx) {
-    const projects = CTP.getProjectsArray();
-    const item = projects[slotIdx];
-    if (!item) return;
-
-    CTP.saveUndo();
-    CTP.w = item.w || 32;
-    CTP.h = item.h || 32;
-    if (Math.max(CTP.w, CTP.h) > 64) {
-      CTP.startHdTimer(4 * 60);
-    } else {
-      CTP.stopHdTimer();
-    }
-
-    const loadedLayers = [];
-    let pending = item.layers.length;
-    if (!pending) return;
-
-    item.layers.forEach((ld, idx) => {
-      const nl = CTP.createLayer(ld.priority || idx + 1);
-      nl.visible = ld.visible !== false;
-      nl.opacity = ld.opacity === undefined ? 1 : ld.opacity;
-      loadedLayers[idx] = nl;
-
-      const img = new Image();
-      img.onload = () => {
-        nl.ctx.clearRect(0, 0, CTP.w, CTP.h);
-        nl.ctx.drawImage(img, 0, 0, CTP.w, CTP.h);
-        pending--;
-        if (pending === 0) {
-          CTP.layers = loadedLayers;
-          CTP.activeLayerIdx = 0;
-          if (typeof CTP.resetFramesToCurrent === 'function') CTP.resetFramesToCurrent();
-          CTP.fitCanvasToWorkspace();
-          CTP.updateHud();
-          CTP.renderLayersUI();
-          CTP.render();
-          CTP.closeAllModals();
-          CTP.toast('Loaded Slot #' + (slotIdx + 1));
-        }
-      };
-      img.src = ld.png;
-    });
-  };
-
-  CTP.deleteProjectSlot = function (slotIdx) {
-    const projects = CTP.getProjectsArray();
-    projects[slotIdx] = null;
-    localStorage.setItem(STORAGE_KEY_PROJ, JSON.stringify(projects));
-    CTP.renderProjectsList();
-    CTP.toast('Slot #' + (slotIdx + 1) + ' cleared');
-  };
-
-  CTP.renderProjectsList = function () {
-    const grid = document.getElementById('projectsGrid');
-    if (!grid) return;
-    grid.innerHTML = '';
-    const projects = CTP.getProjectsArray();
-
-    for (let i = 0; i < 32; i++) {
-      const item = projects[i];
-      const card = document.createElement('div');
-      card.className = 'project-card';
-
-      const title = document.createElement('div');
-      title.className = 'slot-label';
-      title.textContent = item ? ('#' + (i + 1) + ' (' + item.w + 'x' + item.h + ')') : ('Slot #' + (i + 1) + ' — Empty');
-
-      const preview = document.createElement('div');
-      preview.style.cssText = 'width:52px;height:52px;background:#0b0f19;border:1px solid #2c3854;border-radius:6px;display:flex;align-items:center;justify-content:center;';
-      if (item && item.thumb) {
-        const img = document.createElement('img');
-        img.src = item.thumb;
-        img.style.cssText = 'width:48px;height:48px;image-rendering:pixelated;';
-        preview.appendChild(img);
+      try {
+        localStorage.setItem(PROJECTS_KEY, JSON.stringify(list));
+        CTP.toast('Saved to Slot #' + (slotIdx + 1));
+      } catch (e) {
+        CTP.toast('Storage full — clear old slots');
       }
+    },
 
-      const actions = document.createElement('div');
-      actions.className = 'row-wrap';
-      actions.style.justifyContent = 'center';
-
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'button';
-      saveBtn.className = 'btn btn-primary';
-      saveBtn.style.cssText = 'min-height:28px;padding:3px 7px;font-size:11px;';
-      saveBtn.textContent = 'Save';
-      saveBtn.addEventListener('click', () => CTP.saveProjectSlot(i));
-      actions.appendChild(saveBtn);
-
-      if (item) {
-        const loadBtn = document.createElement('button');
-        loadBtn.type = 'button';
-        loadBtn.className = 'btn btn-green';
-        loadBtn.style.cssText = 'min-height:28px;padding:3px 7px;font-size:11px;';
-        loadBtn.textContent = 'Load';
-        loadBtn.addEventListener('click', () => CTP.loadProjectSlot(i));
-        actions.appendChild(loadBtn);
-
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn btn-red';
-        delBtn.style.cssText = 'min-height:28px;padding:3px 7px;font-size:11px;';
-        delBtn.textContent = 'X';
-        delBtn.addEventListener('click', () => CTP.deleteProjectSlot(i));
-        actions.appendChild(delBtn);
+    loadProjectSlot(slotIdx) {
+      const list = CTP.getProjectsList();
+      const item = list[slotIdx];
+      if (!item || !Array.isArray(item.frames) || !item.frames.length) {
+        CTP.toast('Slot #' + (slotIdx + 1) + ' is empty');
+        return;
       }
+      CTP.width = item.width || 32;
+      CTP.height = item.height || 32;
+      CTP.fps = item.fps || 8;
+      CTP.hdActive = CTP.width > 64 || CTP.height > 64;
+      CTP.hdSeconds = CTP.hdActive ? 240 : 0;
 
-      card.appendChild(title);
-      card.appendChild(preview);
-      card.appendChild(actions);
-      grid.appendChild(card);
-    }
-  };
-
-  /* Workspace Viewport & Rendering */
-  CTP.fitCanvasToWorkspace = function () {
-    const ws = document.getElementById('workspace');
-    if (!ws) return;
-    const rect = ws.getBoundingClientRect();
-    const availW = Math.max(80, rect.width - 36);
-    const availH = Math.max(80, rect.height - 36);
-    CTP.zoom = Math.max(1, Math.min(48, Math.floor(Math.min(availW / CTP.w, availH / CTP.h))));
-    CTP.panX = Math.round((rect.width - CTP.w * CTP.zoom) / 2);
-    CTP.panY = Math.round((rect.height - CTP.h * CTP.zoom) / 2);
-    CTP.render();
-  };
-
-  CTP.composeLayersTo = function (targetCtx, layersList) {
-    targetCtx.clearRect(0, 0, CTP.w, CTP.h);
-    const sorted = [...layersList].sort((a, b) => a.priority - b.priority);
-    sorted.forEach(l => {
-      if (!l.visible) return;
-      targetCtx.save();
-      targetCtx.globalAlpha = l.opacity;
-      targetCtx.drawImage(l.canvas, 0, 0);
-      targetCtx.restore();
-    });
-  };
-
-  CTP.render = function () {
-    const mc = CTP.mainCanvas;
-    const ctx = CTP.mainCtx;
-    if (!mc || !ctx) return;
-
-    const ws = document.getElementById('workspace');
-    if (ws) {
-      const r = ws.getBoundingClientRect();
-      if (mc.width !== Math.round(r.width) || mc.height !== Math.round(r.height)) {
-        mc.width = Math.round(r.width);
-        mc.height = Math.round(r.height);
-      }
-    }
-
-    if (!CTP.compCanvas) {
-      CTP.compCanvas = document.createElement('canvas');
-      CTP.compCtx = CTP.compCanvas.getContext('2d');
-    }
-    CTP.compCanvas.width = CTP.w;
-    CTP.compCanvas.height = CTP.h;
-    CTP.compCtx.imageSmoothingEnabled = false;
-    CTP.composeLayersTo(CTP.compCtx, CTP.layers);
-
-    ctx.clearRect(0, 0, mc.width, mc.height);
-    ctx.imageSmoothingEnabled = false;
-
-    const cw = CTP.w * CTP.zoom;
-    const ch = CTP.h * CTP.zoom;
-
-    // Transparency Checkerboard
-    const sq = Math.max(6, Math.min(16, CTP.zoom));
-    for (let y = 0; y < ch; y += sq) {
-      for (let x = 0; x < cw; x += sq) {
-        const dark = ((Math.floor(x / sq) + Math.floor(y / sq)) % 2) === 0;
-        ctx.fillStyle = dark ? '#1f2937' : '#2c374b';
-        ctx.fillRect(
-          CTP.panX + x,
-          CTP.panY + y,
-          Math.min(sq, cw - x),
-          Math.min(sq, ch - y)
-        );
-      }
-    }
-
-    // Tile 3x3 Preview
-    if (CTP.tile) {
-      ctx.save();
-      ctx.globalAlpha = 0.42;
-      for (let ty = -1; ty <= 1; ty++) {
-        for (let tx = -1; tx <= 1; tx++) {
-          if (tx === 0 && ty === 0) continue;
-          ctx.drawImage(CTP.compCanvas, CTP.panX + tx * cw, CTP.panY + ty * ch, cw, ch);
-        }
-      }
-      ctx.restore();
-    }
-
-    // Main Composite Art
-    ctx.drawImage(CTP.compCanvas, CTP.panX, CTP.panY, cw, ch);
-
-    // Pixel Grid
-    if (CTP.grid && CTP.zoom >= 4) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x <= CTP.w; x++) {
-        const px = Math.round(CTP.panX + x * CTP.zoom) + 0.5;
-        ctx.moveTo(px, CTP.panY);
-        ctx.lineTo(px, CTP.panY + ch);
-      }
-      for (let y = 0; y <= CTP.h; y++) {
-        const py = Math.round(CTP.panY + y * CTP.zoom) + 0.5;
-        ctx.moveTo(CTP.panX, py);
-        ctx.lineTo(CTP.panX + cw, py);
-      }
-      ctx.stroke();
-    }
-
-    // Symmetry X Axis
-    if (CTP.symX) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      const midX = CTP.panX + cw / 2;
-      ctx.moveTo(midX, CTP.panY);
-      ctx.lineTo(midX, CTP.panY + ch);
-      ctx.stroke();
-    }
-
-    // Outer Canvas Border
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(CTP.panX - 0.5, CTP.panY - 0.5, cw + 1, ch + 1);
-
-    // Active Selection Marching Border
-    if (CTP.selection) {
-      const s = CTP.selection;
-      ctx.save();
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 3]);
-      ctx.strokeRect(
-        CTP.panX + s.x * CTP.zoom,
-        CTP.panY + s.y * CTP.zoom,
-        s.w * CTP.zoom,
-        s.h * CTP.zoom
-      );
-      ctx.restore();
-    }
-  };
-
-  /* Export PNG / Sprite Sheet */
-  CTP.generateExportDataUrl = function () {
-    const scale = parseInt((document.getElementById('exportScale') || {}).value, 10) || 4;
-    const mode = (document.getElementById('exportMode') || {}).value || 'single';
-    const out = document.createElement('canvas');
-    const octx = out.getContext('2d');
-    octx.imageSmoothingEnabled = false;
-
-    if (mode === 'sheet' && CTP.frames.length > 1) {
-      if (typeof CTP.syncCurrentFrameFromLayers === 'function') CTP.syncCurrentFrameFromLayers();
-      out.width = CTP.w * scale * CTP.frames.length;
-      out.height = CTP.h * scale;
-      octx.imageSmoothingEnabled = false;
-      CTP.frames.forEach((f, idx) => {
-        if (f && f.thumb) {
-          octx.drawImage(f.thumb, idx * CTP.w * scale, 0, CTP.w * scale, CTP.h * scale);
-        }
+      const loadedFrames = [];
+      let pending = 0;
+      item.frames.forEach((frData, fIdx) => {
+        const fr = { durationMs: frData.durationMs || 125, layers: [] };
+        (frData.layers || []).forEach((lData, lIdx) => {
+          const layer = CTP.createLayer(lData.priority || (lIdx + 1), CTP.width, CTP.height);
+          layer.visible = lData.visible !== false;
+          layer.opacity = lData.opacity !== undefined ? lData.opacity : 1;
+          fr.layers.push(layer);
+          if (lData.dataUrl) {
+            pending++;
+            const img = new Image();
+            img.onload = () => {
+              const ctx = layer.canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(img, 0, 0, CTP.width, CTP.height);
+              pending--;
+              if (pending <= 0) {
+                if (typeof CTP.refreshLayersUI === 'function') CTP.refreshLayersUI();
+                if (typeof CTP.refreshFramesUI === 'function') CTP.refreshFramesUI();
+              }
+            };
+            img.src = lData.dataUrl;
+          }
+        });
+        if (!fr.layers.length) fr.layers.push(CTP.createLayer(1, CTP.width, CTP.height));
+        loadedFrames[fIdx] = fr;
       });
-    } else {
-      CTP.render();
-      out.width = CTP.w * scale;
-      out.height = CTP.h * scale;
-      octx.imageSmoothingEnabled = false;
-      octx.drawImage(CTP.compCanvas, 0, 0, out.width, out.height);
-    }
-    return out.toDataURL('image/png');
-  };
 
-  CTP.updateExportPreview = function () {
-    const img = document.getElementById('exportPreviewImg');
-    if (img) img.src = CTP.generateExportDataUrl();
-  };
+      CTP.frames = loadedFrames;
+      CTP.currentFrame = 0;
+      CTP.activeLayerIdx = 0;
+      CTP.undoStack = [];
+      CTP.selection = null;
+      CTP.fitCanvas();
+      CTP.updateHUD();
+      if (typeof CTP.refreshLayersUI === 'function') CTP.refreshLayersUI();
+      if (typeof CTP.refreshFramesUI === 'function') CTP.refreshFramesUI();
+      CTP.toast('Loaded: ' + item.name);
+    },
 
-  CTP.generateRandomCode = function () {
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    const len = Math.floor(Math.random() * 13) + 6; // random length from 6 to 18 characters
-    let code = '';
-    for (let i = 0; i < len; i++) {
-      code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return code;
-  };
+    deleteProjectSlot(slotIdx) {
+      const list = CTP.getProjectsList();
+      list[slotIdx] = null;
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(list));
+      CTP.toast('Cleared Slot #' + (slotIdx + 1));
+    },
 
-  CTP.downloadExportPng = function () {
-    const dataUrl = CTP.generateExportDataUrl();
-    const randomCode = CTP.generateRandomCode();
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = 'chicken-pro-maker-' + randomCode + '.png';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    CTP.toast('PNG exported successfully');
-  };
+    renderLoop() {
+      const mc = document.getElementById('mainCanvas');
+      if (mc) {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = mc.getBoundingClientRect();
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (mc.width !== targetW || mc.height !== targetH) {
+          mc.width = targetW;
+          mc.height = targetH;
+          CTP.fitCanvas();
+        }
 
-  /* HUD, Modals & Toast */
-  CTP.updateHud = function () {
-    const sEl = document.getElementById('seedsVal');
-    if (sEl) sEl.textContent = String(CTP.seeds);
-    const kEl = document.getElementById('skipsVal');
-    if (kEl) kEl.textContent = String(CTP.adSkips);
-    const bEl = document.getElementById('canvasSizeBadge');
-    if (bEl) bEl.textContent = CTP.w + 'x' + CTP.h;
+        const ctx = mc.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.imageSmoothingEnabled = false;
 
-    const tEl = document.getElementById('canvasTimerBadge');
-    if (tEl) {
-      if (CTP.hdExpiresAt > Date.now()) {
-        const rem = Math.max(0, Math.ceil((CTP.hdExpiresAt - Date.now()) / 1000));
-        const mm = String(Math.floor(rem / 60)).padStart(2, '0');
-        const ss = String(rem % 60).padStart(2, '0');
-        tEl.style.display = 'inline-flex';
-        tEl.textContent = 'HD ' + mm + ':' + ss;
-      } else {
-        tEl.style.display = 'none';
+        const cw = rect.width;
+        const ch = rect.height;
+        ctx.clearRect(0, 0, cw, ch);
+
+        const drawW = CTP.width * CTP.zoom;
+        const drawH = CTP.height * CTP.zoom;
+
+        const drawArtworkAt = (ox, oy, isCenter) => {
+          const cell = Math.max(4, CTP.zoom);
+          const cols = Math.ceil(drawW / cell);
+          const rows = Math.ceil(drawH / cell);
+          for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < cols; x++) {
+              ctx.fillStyle = (x + y) % 2 === 0 ? '#1e2638' : '#151c2b';
+              const px = ox + x * cell;
+              const py = oy + y * cell;
+              const pw = Math.min(cell, ox + drawW - px);
+              const ph = Math.min(cell, oy + drawH - py);
+              ctx.fillRect(px, py, pw, ph);
+            }
+          }
+
+          if (isCenter && !CTP.playing && CTP.frames.length > 1) {
+            if (CTP.currentFrame - 2 >= 0) {
+              const c2 = CTP.compositeFrame(CTP.frames[CTP.currentFrame - 2]);
+              ctx.save();
+              ctx.globalAlpha = 0.25;
+              ctx.drawImage(c2, ox, oy, drawW, drawH);
+              ctx.restore();
+            }
+            if (CTP.currentFrame - 1 >= 0) {
+              const c1 = CTP.compositeFrame(CTP.frames[CTP.currentFrame - 1]);
+              ctx.save();
+              ctx.globalAlpha = 0.65;
+              ctx.drawImage(c1, ox, oy, drawW, drawH);
+              ctx.restore();
+            }
+          }
+
+          const fr = CTP.getFrame();
+          if (fr) {
+            const sorted = [...fr.layers].sort((a, b) => a.priority - b.priority);
+            sorted.forEach((l) => {
+              if (!l.visible) return;
+              ctx.save();
+              ctx.globalAlpha = l.opacity;
+              ctx.drawImage(l.canvas, ox, oy, drawW, drawH);
+              ctx.restore();
+            });
+          }
+
+          if (!isCenter) {
+            ctx.fillStyle = 'rgba(11, 15, 25, 0.28)';
+            ctx.fillRect(ox, oy, drawW, drawH);
+          }
+        };
+
+        if (CTP.tile3x3) {
+          for (let ty = -1; ty <= 1; ty++) {
+            for (let tx = -1; tx <= 1; tx++) {
+              drawArtworkAt(CTP.panX + tx * drawW, CTP.panY + ty * drawH, tx === 0 && ty === 0);
+            }
+          }
+        } else {
+          drawArtworkAt(CTP.panX, CTP.panY, true);
+        }
+
+        if (CTP.grid && CTP.zoom >= 4) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let x = 0; x <= CTP.width; x++) {
+            const gx = Math.round(CTP.panX + x * CTP.zoom) + 0.5;
+            ctx.moveTo(gx, CTP.panY);
+            ctx.lineTo(gx, CTP.panY + drawH);
+          }
+          for (let y = 0; y <= CTP.height; y++) {
+            const gy = Math.round(CTP.panY + y * CTP.zoom) + 0.5;
+            ctx.moveTo(CTP.panX, gy);
+            ctx.lineTo(CTP.panX + drawW, gy);
+          }
+          ctx.stroke();
+        }
+
+        if (CTP.symX) {
+          const sx = Math.round(CTP.panX + drawW / 2) + 0.5;
+          ctx.strokeStyle = 'rgba(59, 130, 246, 0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(sx, CTP.panY);
+          ctx.lineTo(sx, CTP.panY + drawH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(CTP.panX, CTP.panY, drawW, drawH);
+
+        if (CTP.selection) {
+          const s = CTP.selection;
+          const sx = Math.round(CTP.panX + s.x * CTP.zoom) + 0.5;
+          const sy = Math.round(CTP.panY + s.y * CTP.zoom) + 0.5;
+          const sw = Math.round(s.w * CTP.zoom);
+          const sh = Math.round(s.h * CTP.zoom);
+          ctx.save();
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = '#ffffff';
+          ctx.strokeRect(sx, sy, sw, sh);
+          ctx.lineDashOffset = 3.5;
+          ctx.strokeStyle = '#000000';
+          ctx.strokeRect(sx, sy, sw, sh);
+          ctx.restore();
+        }
+
+        if (typeof CTP.drawShapePreview === 'function') {
+          CTP.drawShapePreview(ctx);
+        }
+
+        ctx.restore();
       }
+      requestAnimationFrame(CTP.renderLoop);
+    },
+
+    init() {
+      CTP.loadMeta();
+      CTP.frames = [CTP.createFrame(32, 32, 125)];
+      CTP.currentFrame = 0;
+      CTP.activeLayerIdx = 0;
+      CTP.updateColorUI();
+      CTP.updateHUD();
+      CTP.loadFaviconToCanvas();
+      CTP.startTimers();
+      window.addEventListener('resize', () => CTP.fitCanvas());
+      requestAnimationFrame(CTP.renderLoop);
     }
   };
 
-  CTP.openModal = function (id) {
-    CTP.closeAllModals();
-    const el = document.getElementById(id);
-    if (el) el.classList.add('open');
-  };
-
-  CTP.closeAllModals = function () {
-    document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
-  };
-
-  CTP.toast = function (msg) {
-    let el = document.getElementById('ctpToast');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'ctpToast';
-      el.className = 'toast';
-      document.body.appendChild(el);
-    }
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(CTP._toastTimer);
-    CTP._toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
-  };
-
-  CTP.initCore = function () {
-    CTP.mainCanvas = document.getElementById('mainCanvas');
-    if (CTP.mainCanvas) {
-      CTP.mainCtx = CTP.mainCanvas.getContext('2d', { willReadFrequently: true });
-    }
-    CTP.loadEconomy();
-    CTP.layers = [CTP.createLayer(1)];
-    CTP.activeLayerIdx = 0;
-    CTP.setColor(220, 38, 38, 255);
-    CTP.fitCanvasToWorkspace();
-    CTP.updateHud();
-    window.addEventListener('resize', () => CTP.fitCanvasToWorkspace());
-  };
+  window.CTP = CTP;
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', CTP.init);
+  } else {
+    CTP.init();
+  }
 })();

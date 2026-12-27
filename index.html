@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Chicken Pro Maker — Pixel Art & Sprite Animator Studio</title>
+  <meta name="description" content="Free online pixel art studio, sprite animator, custom font designer, and texture maker.">
+  <meta name="keywords" content="pixel art editor, sprite maker, pixel animation, texture editor, chicken pro maker">
+  <meta property="og:title" content="Chicken Pro Maker — Pixel Art Studio">
+  <meta property="og:description" content="Create crisp pixel art, sprite sheets, and animations on mobile and desktop.">
+  <meta property="og:image" content="https://egorgrafit-png.github.io/chickenpromaker/favicon.png">
+  <meta property="og:url" content="https://egorgrafit-png.github.io/chickenpromaker/">
+  <link rel="canonical" href="https://egorgrafit-png.github.io/chickenpromaker/">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css?v=6">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <img src="favicon.png" alt="Chicken Pro Maker" class="brand-logo">
+        <span class="brand-title" data-i18n="appTitle">Chicken Pro Maker</span>
+        <span class="badge-size" id="canvasSizeBadge">24x24</span>
+        <select id="langSelect" class="lang-select" aria-label="Language">
+          <option value="en">EN</option>
+          <option value="ru">RU</option>
+          <option value="uk">UK</option>
+          <option value="zh">ZH</option>
+        </select>
+      </div>
+      <div class="hud-stats">
+        <div class="stat-pill stat-seeds"><span id="hudSeeds">120</span> <span data-i18n="seeds">Seeds</span></div>
+        <div class="stat-pill stat-skips"><span id="hudSkips">0</span> <span data-i18n="adSkip">Ad-Skip</span></div>
+        <div class="stat-pill stat-timer" id="hudHdTimer">FREE</div>
+      </div>
+    </header>
+
+    <!-- Top Action Ribbon -->
+    <nav class="action-ribbon">
+      <button type="button" class="btn" id="btnUndo"><i class="atlas-ico" data-ico="26"></i><span data-i18n="undo">Undo</span></button>
+      <button type="button" class="btn btn-red" id="btnClear"><i class="atlas-ico" data-ico="13"></i><span data-i18n="clear">Clear</span></button>
+      <button type="button" class="btn" id="btnCanvasModal"><i class="atlas-ico" data-ico="0"></i><span data-i18n="canvas">Canvas</span></button>
+      <button type="button" class="btn" id="btnLayersModal"><i class="atlas-ico" data-ico="1"></i><span data-i18n="layers">Layers</span></button>
+      <button type="button" class="btn" id="btnProjectsModal"><i class="atlas-ico" data-ico="2"></i><span data-i18n="projects">32 Slots</span></button>
+      <button type="button" class="btn" id="btnFramesModal"><i class="atlas-ico" data-ico="9"></i><span data-i18n="frames">Frames</span></button>
+      <button type="button" class="btn" id="btnTextModal"><i class="atlas-ico" data-ico="8"></i><span data-i18n="text">Text</span></button>
+      <button type="button" class="btn btn-primary" id="btnRouletteModal"><i class="atlas-ico" data-ico="4"></i><span data-i18n="roulette">Roulette</span></button>
+      <button type="button" class="btn" id="btnDailyBonus"><i class="atlas-ico" data-ico="5"></i><span data-i18n="daily">Daily +50</span></button>
+      <button type="button" class="btn" id="btnImportModal"><i class="atlas-ico" data-ico="6"></i><span data-i18n="import">Import</span></button>
+      <button type="button" class="btn btn-green" id="btnExportModal"><i class="atlas-ico" data-ico="7"></i><span data-i18n="export">Export</span></button>
+      <button type="button" class="btn active" id="btnToggleGrid"><i class="atlas-ico" data-ico="28"></i><span data-i18n="grid">Grid</span></button>
+      <button type="button" class="btn" id="btnToggleTile"><i class="atlas-ico" data-ico="29"></i><span data-i18n="tile3x3">Tile 3x3</span></button>
+      <button type="button" class="btn" id="btnToggleSymX"><i class="atlas-ico" data-ico="27"></i><span data-i18n="symX">Mirror X</span></button>
+      <button type="button" class="btn" id="btnToggleSymY"><i class="atlas-ico" data-ico="27"></i><span data-i18n="symY">Mirror Y</span></button>
+      <button type="button" class="btn" id="btnToggleKaleido"><i class="atlas-ico" data-ico="27"></i><span data-i18n="kaleido">Kaleidoscope</span></button>
+      <button type="button" class="btn" id="btnOffsetWrap"><i class="atlas-ico" data-ico="29"></i><span data-i18n="offset">Offset</span></button>
+      <button type="button" class="btn" id="btnRotate90"><i class="atlas-ico" data-ico="30"></i><span data-i18n="rot90">Rotate 90°</span></button>
+      <button type="button" class="btn" id="btnFitView"><i class="atlas-ico" data-ico="30"></i><span data-i18n="fit">Fit</span></button>
+    </nav>
+
+    <!-- Main Pixel Workspace -->
+    <main class="workspace-wrap" id="workspaceWrap">
+      <!-- Floating Selection Bar -->
+      <div class="selection-floating-bar" id="selectionFloatingBar">
+        <button type="button" class="btn btn-primary" id="btnFloatCopy"><span data-i18n="copy">Copy</span></button>
+        <button type="button" class="btn btn-red" id="btnFloatCut"><span data-i18n="cut">Cut</span></button>
+        <button type="button" class="btn btn-green" id="btnFloatPaste"><span data-i18n="paste">Paste</span></button>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </main>
+
+    <!-- Brush & Quick Colors Sub-bar -->
+    <section class="brush-subbar">
+      <button type="button" class="btn" id="btnColorModal">
+        <span class="color-swatch-btn" id="activeColorSwatch"></span>
+        <span data-i18n="color">Color</span>
+      </button>
+      <div class="slider-group">
+        <span data-i18n="size">Size</span>:
+        <input type="range" id="brushSizeRange" min="1" max="16" value="1">
+        <span id="brushSizeVal">1px</span>
+      </div>
+      <div class="slider-group" id="airFlowWrap" style="display:none;">
+        <span data-i18n="flow">Flow</span>:
+        <input type="range" id="airFlowRange" min="10" max="100" value="45">
+        <span id="airFlowVal">45%</span>
+      </div>
+      <div class="quick-palette" id="quickPalette"></div>
+    </section>
+
+    <!-- Bottom 16 Tools Dock -->
+    <footer class="tools-dock" id="toolsDock">
+      <button type="button" class="btn active" data-tool="pencil"><i class="atlas-ico" data-ico="10"></i><span data-i18n="pencil">Pencil</span></button>
+      <button type="button" class="btn" data-tool="brush"><i class="atlas-ico" data-ico="11"></i><span data-i18n="brush">Brush</span></button>
+      <button type="button" class="btn" data-tool="airbrush"><i class="atlas-ico" data-ico="12"></i><span data-i18n="airbrush">Airbrush</span></button>
+      <button type="button" class="btn" data-tool="eraser"><i class="atlas-ico" data-ico="13"></i><span data-i18n="eraser">Eraser</span></button>
+      <button type="button" class="btn" data-tool="fill"><i class="atlas-ico" data-ico="14"></i><span data-i18n="fill">Fill</span></button>
+      <button type="button" class="btn" data-tool="picker"><i class="atlas-ico" data-ico="15"></i><span data-i18n="picker">Picker</span></button>
+      <button type="button" class="btn" data-tool="line"><i class="atlas-ico" data-ico="16"></i><span data-i18n="line">Line</span></button>
+      <button type="button" class="btn" data-tool="rect"><i class="atlas-ico" data-ico="17"></i><span data-i18n="rect">Rectangle</span></button>
+      <button type="button" class="btn" data-tool="circle"><i class="atlas-ico" data-ico="18"></i><span data-i18n="circle">Circle</span></button>
+      <button type="button" class="btn" data-tool="noise"><i class="atlas-ico" data-ico="19"></i><span data-i18n="noise">Noise</span></button>
+      <button type="button" class="btn" data-tool="darken"><i class="atlas-ico" data-ico="20"></i><span data-i18n="darken">Darken</span></button>
+      <button type="button" class="btn" data-tool="lighten"><i class="atlas-ico" data-ico="21"></i><span data-i18n="lighten">Lighten</span></button>
+      <button type="button" class="btn" data-tool="blend"><i class="atlas-ico" data-ico="22"></i><span data-i18n="blend">Blend</span></button>
+      <button type="button" class="btn" data-tool="dither"><i class="atlas-ico" data-ico="23"></i><span data-i18n="dither">Dither</span></button>
+      <button type="button" class="btn" data-tool="select"><i class="atlas-ico" data-ico="24"></i><span data-i18n="select">Select</span></button>
+      <button type="button" class="btn" data-tool="stamp"><i class="atlas-ico" data-ico="25"></i><span data-i18n="stamp">Stamp</span></button>
+    </footer>
+
+    <!-- Fixed Bottom Banner 320x50 -->
+    <div class="bottom-ad-dock" id="bottomAdDock">
+      <div class="bottom-ad-inner" id="bottomAdSlot"></div>
+    </div>
+  </div>
+
+  <!-- Dynamic Modals Host & Toast -->
+  <div id="modalsHost"></div>
+  <div class="toast-msg" id="toastMsg"></div>
+
+  <!-- All 5 Studio Modules in Exact Dependency Order -->
+  <script src="language.js?v=6"></script>
+  <script src="app.js?v=6"></script>
+  <script src="studio.js?v=6"></script>
+  <script src="text-frames.js?v=6"></script>
+  <script src="ads.js?v=6"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js?v=6').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
